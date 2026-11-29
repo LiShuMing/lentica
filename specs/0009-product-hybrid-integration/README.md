@@ -20,7 +20,8 @@ The independent coordinator, unit aggregation and final store are not used.
   parent asset IDs are File.id. No database ID/index rewrite. Resource order is
   its best fused unit; at most 2 supporting chunks per file. Shared ranked fusion
   uses existing photo weights and document weight 1, constant 60, candidate branch
-  windows max(50, limit*2), fused unit window bounded 1000. Default final limit is
+  windows max(50, limit*2), fused unit window bounded 1000. Under 0013 the
+  document branch budgets distinct files and ranks their best chunk only. Default final limit is
   one total resource budget, not a separate allowance for each modality. Positive
   branch contributions are rank-only; no cross-model native score comparison.
   Deterministic unit-ID ties are intentional for the new unified ranking.
@@ -66,8 +67,8 @@ file-level deduplication and V2's total resource limit intentionally replace the
 old two independently limited arrays; clients needing global order use results.
 `limit` is now a file budget, including for chat (default 8, validated range
 1..100); supporting citations can reach twice that file budget. Out-of-range chat
-limits return HTTP 422. Fixed candidate windows may return fewer unique files
-when one file dominates the window; no unbounded backfill is promised. Date,
+limits return HTTP 422. Branch and fusion windows remain bounded. As of 0013 a long document
+cannot claim multiple positions in the document branch. Date,
 person and location constraints retain their existing photo-specific meaning;
 this integration does not invent document metadata to apply those filters.
 
@@ -80,3 +81,7 @@ index and encoding work, and `pipeline_elapsed_ms` covers the shared stages.
 
 Acceptance means actual source/API integration and local correctness checks,
 not measured recall gains or deployment to a running user service.
+
+[0013](../0013-document-file-candidates/README.md) supersedes the document branch's
+chunk window with a file budget and resolves the selected files' supporting
+chunks separately. Photo windows and the global file limit continue to apply.

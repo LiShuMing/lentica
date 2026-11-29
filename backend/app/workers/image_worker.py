@@ -45,6 +45,7 @@ from backend.app.ingestion.photo_metadata import (
     ensure_local_geocode_cache,
     upsert_photo_metadata_candidates,
 )
+from backend.app.ingestion import source_selection
 from backend.app.ingestion.images import inspect_image, iter_image_files, make_thumbnail, sha256_file, SUPPORTED_IMAGES
 from backend.app.ingestion.traversal import iter_source_files, scan_cursor
 from backend.app.workers.task_store import LEASE_SECONDS, LostLease, TaskLease, enqueue_task
@@ -284,7 +285,7 @@ class ImageWorker:
             self._lease = None
 
     def _index_photos(self, db, payload: dict[str, Any]) -> IndexStats:
-        root = Path(payload.get("root") or get_settings().photos_source)
+        root = _photo_root(db, payload)
         if not root.is_dir():
             raise FileNotFoundError(f"Source directory unavailable: {root}")
         limit = payload.get("limit")
@@ -310,6 +311,7 @@ class ImageWorker:
         retry_cooldown_seconds = max(0, int(payload.get("retry_cooldown_seconds", DEFAULT_PHOTO_RETRY_COOLDOWN_SECONDS)))
         current_time = datetime.utcnow()
 
+        source = _ensure_photo_source(db, root)
         self._commit(db)  # Release the payload read snapshot before loading models.
         vision_client = self.models.vision_client(
             VisionClientConfig(
@@ -327,7 +329,6 @@ class ImageWorker:
         actual_text_embedder_kind, text_embedder = self._text_embedder(
             text_embedder_kind, text_embed_model, embedding_device, embedder_kind, image_embedder
         )
-        source = _ensure_photo_source(db, root)
         thumb_dir = DATA_DIR / "cache" / "thumbs"
         stats = IndexStats()
         started = time.monotonic()
@@ -676,10 +677,17 @@ def _person_refresh_model_profile(payload: dict[str, Any]) -> str:
     return f"person_context_refresh+text:{text_embedder}:{model}@{device}"
 
 
+def _photo_root(db, payload: dict[str, Any]) -> Path:
+    """Resolve a pinned task root or the current library selection for new work."""
+    if payload.get("root"):
+        return Path(payload["root"])
+    return source_selection.selected_root(db, "images", get_settings().photos_source)
+
+
 def enqueue_next_photo_batch(db, payload: dict[str, Any]) -> ProcessingTask | None:
     if _has_active_photo_task(db):
         return None
-    root = Path(payload.get("root") or get_settings().photos_source)
+    root = _photo_root(db, payload)
     probe_limit = int(payload.get("probe_limit", 1000))
     candidate = _first_unindexed_image(db, root, probe_limit=probe_limit, payload=payload)
     if not candidate:
@@ -870,6 +878,8 @@ def _task_payload(db, task_id: int) -> dict[str, Any]:
 def _ensure_photo_source(db, root: Path) -> Source:
     source = db.scalar(select(Source).where(Source.root_path == str(root)))
     if source:
+        if not source.enabled or source.kind != "images":
+            raise ValueError("照片来源未启用")
         return source
     source = Source(name=f"Photos ({root})", root_path=str(root), kind="images", enabled=True)
     db.add(source)

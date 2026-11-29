@@ -21,7 +21,6 @@ from backend.app.core.config import (
     VISION_MODEL,
     WORKER_PYTHON,
     env_bool,
-    get_settings,
 )
 from backend.app.db.models import ProcessingTask
 from backend.app.workers.task_store import recover_expired
@@ -196,7 +195,6 @@ class QueueController:
                     "photos",
                     enqueue_next_photo_batch,
                     {
-                        "root": str(get_settings().photos_source),
                         "limit": settings.photo_limit,
                         "max_indexed": settings.photo_max_indexed,
                         "probe_limit": settings.photo_probe_limit,

@@ -100,7 +100,8 @@ def test_mixed_controls_expose_current_branch_and_window_policy(tmp_path):
     assert report["multiplicity"]["mixed_selected_photos"] == 10
     assert report["multiplicity"]["mixed_selected_documents"] == 0
     assert report["multiplicity"]["document_scope_selected"] == 10
-    assert report["chunk_window"]["returned_files"] < report["chunk_window"]["requested_files"]
+    assert report["chunk_window"]["returned_files"] == report["chunk_window"]["requested_files"]
+    assert report["chunk_window"]["returned_supporting_chunks"] == 21
 
 
 def test_asgi_controls_use_isolated_corpus_and_preserve_validation(source, tmp_path):

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { BookOpen, Bot, Database, Image, ListChecks, MessageSquare, Settings as SettingsIcon, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Aperture, CircuitBoard, FolderOpen, ListChecks, Menu, MessageSquare, Search, Settings, Users, X } from "lucide-react";
 import { ChatPage } from "./ChatPage";
 import { JobsPage } from "./JobsPage";
 import { LibraryPage } from "./LibraryPage";
@@ -8,56 +8,39 @@ import { PhotosPage } from "./PhotosPage";
 import { PeoplePage } from "./PeoplePage";
 import { SettingsPage } from "./SettingsPage";
 
-type Page = "chat" | "library" | "photos" | "people" | "jobs" | "models" | "settings";
-
-const nav = [
-  { key: "chat" as const, label: "Chat", icon: MessageSquare },
-  { key: "library" as const, label: "Library", icon: Database },
-  { key: "photos" as const, label: "Photos", icon: Image },
-  { key: "people" as const, label: "People", icon: Users },
-  { key: "jobs" as const, label: "Jobs", icon: ListChecks },
-  { key: "models" as const, label: "Models", icon: Bot },
-  { key: "settings" as const, label: "Settings", icon: SettingsIcon }
+const pages = [
+  { id: "search", label: "搜索", icon: Search, component: PhotosPage },
+  { id: "chat", label: "文档问答", icon: MessageSquare, component: ChatPage },
+  { id: "library", label: "资料库", icon: FolderOpen, component: LibraryPage },
+  { id: "people", label: "人物", icon: Users, component: PeoplePage },
+  { id: "jobs", label: "处理任务", icon: ListChecks, component: JobsPage },
+  { id: "models", label: "模型", icon: CircuitBoard, component: ModelsPage },
+  { id: "settings", label: "设置", icon: Settings, component: SettingsPage }
 ];
 
-export function App() {
-  const [page, setPage] = useState<Page>("chat");
-  const ActivePage = {
-    chat: ChatPage,
-    library: LibraryPage,
-    photos: PhotosPage,
-    people: PeoplePage,
-    jobs: JobsPage,
-    models: ModelsPage,
-    settings: SettingsPage
-  }[page];
+function locationPage() {
+  return pages.find(item => item.id === window.location.hash.slice(1)) ?? pages[0];
+}
 
-  return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <BookOpen size={22} />
-          <span>Lentica</span>
-        </div>
-        <nav>
-          {nav.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.key}
-                className={page === item.key ? "nav-item active" : "nav-item"}
-                onClick={() => setPage(item.key)}
-              >
-                <Icon size={18} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
-      <main className="main-panel">
-        <ActivePage />
-      </main>
-    </div>
-  );
+export function App() {
+  const [page, setPage] = useState(locationPage);
+  const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    const update = () => { setPage(locationPage()); setMenu(false); };
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+  const ActivePage = page.component;
+  return <div className="app-shell">
+    <a className="skip-link" href="#content" onClick={event => { event.preventDefault(); document.getElementById("content")?.focus(); }}>跳到内容</a>
+    <header className="masthead"><div className="nav-shell">
+      <a className="brand" href="#search" onClick={() => setMenu(false)}><Aperture aria-hidden="true" /><span>Lentica</span></a>
+      <button className="menu-toggle" aria-label="导航菜单" aria-expanded={menu} aria-controls="workspace-nav" onClick={() => setMenu(!menu)}>{menu ? <X/> : <Menu/>}</button>
+      <nav id="workspace-nav" aria-label="工作区导航" className={menu ? "expanded" : ""}>
+        {pages.map(({ id, label, icon: Icon }) => <a key={id} href={`#${id}`} aria-current={page.id === id ? "page" : undefined}
+          onClick={() => setMenu(false)} className={`nav-item${page.id === id ? " active" : ""}`}><Icon size={18}/>{label}</a>)}
+      </nav>
+    </div></header>
+    <main className="main-panel" id="content" tabIndex={-1}><ActivePage /></main>
+  </div>;
 }

@@ -39,6 +39,11 @@ class ModelInfo(BaseModel):
     notes: str
 
 
+class SourceRegistration(BaseModel):
+    kind: Literal["documents", "images"]
+    root_path: str = Field(min_length=1, max_length=4096)
+
+
 class SourceInfo(BaseModel):
     id: int
     name: str
@@ -50,6 +55,7 @@ class SourceInfo(BaseModel):
 
 
 class FileInfo(BaseModel):
+    thumb_path: str | None = None
     id: int
     canonical_path: str
     windows_path: str
@@ -239,6 +245,9 @@ class PhotoSearchV2Request(PhotoSearchRequest):
 
 
 class DocumentHitInfo(BaseModel):
+    match_excerpt: str | None = None
+    page_number: int | None = None
+    pdf_version: str | None = None
     file_id: int
     chunk_id: int
     path: str
@@ -272,14 +281,8 @@ class ChatRequest(BaseModel):
     limit: int = Field(default=8, ge=1, le=100)
 
 
-class ChatSource(BaseModel):
-    file_id: int
-    chunk_id: int
-    path: str
-    windows_path: str
-    page_or_segment: str
-    score: float
-    excerpt: str
+class ChatSource(DocumentHitInfo):
+    """A cited passage in a document answer."""
 
 
 class ChatResponse(BaseModel):

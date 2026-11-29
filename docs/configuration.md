@@ -40,3 +40,5 @@ completing a traversal.
 
 Changing an encoder requires rebuilding matching namespaces. Do not mix vectors
 from different encoders merely because they have the same dimension.
+
+To add a source from the web UI, open **资料库 → 添加来源目录**, select 文档 or 图片, and enter an existing absolute directory on the backend machine. Choose **使用此目录** to activate it for that category. Registering a path keeps it on standby. Switching preserves previous indexes and originals. The automatic queue follows its existing settings; **扫描文档** or **索引图片** starts a manual batch for the current sources. After adding or editing files in place, repeat the corresponding action. New same-type directories must be disjoint because each indexed file has a single source owner. Settings shows the environment defaults; Library shows the active selection.

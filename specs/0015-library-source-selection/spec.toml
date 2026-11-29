@@ -1,0 +1,5 @@
+id = "0015-library-source-selection"
+title = "Select local document and photo directories"
+status = "implemented"
+components = ["backend", "frontend"]
+requirements = ["DIR-1", "DIR-2", "DIR-3"]

@@ -50,3 +50,6 @@ verification.md together. An evidence-only or template-only edit does not pass.
   nested EXIF/GPS and orientation consistency, actual vector/call/timing
   reporting, UI error/degraded states, retry cooldowns, and offline ingestion
   benchmark harness.
+- [0013: Document candidate budgets](0013-document-file-candidates/README.md) covers file-level ranking and supporting chunks.
+- [0014: Search workspace](0014-search-workspace/README.md) covers search navigation, result presentation and verified PDF pages.
+- [0015: Library source selection](0015-library-source-selection/README.md) covers registering and switching local source directories.

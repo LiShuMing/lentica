@@ -15,3 +15,8 @@ Run `node frontend/scripts/check-search.mjs` from the repository root for focuse
 submit/scope/loading/error/empty/mixed-order checks. It uses actual TypeScript
 transpilation, API client and React static rendering with mocked hooks/HTTP; it
 does not validate a browser, real network or model quality.
+
+Search is the default view. Changing scope reruns the submitted query. Select a
+PDF page number in a result or chat citation to view that indexed page in place.
+Escape closes the reader and returns focus to the citation. See the
+[real-browser checks and fixture](../specs/0014-search-workspace/verification.md).

@@ -1,67 +1,26 @@
 import { FormEvent, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Send } from "lucide-react";
-import { api, ChatResponse } from "../api/client";
+import { ArrowUp, BookOpenText } from "lucide-react";
+import { api } from "../api/client";
+import { basename, CitationBlock } from "./Evidence";
 
 export function ChatPage() {
   const [question, setQuestion] = useState("");
-  const [latest, setLatest] = useState<ChatResponse | null>(null);
-  const mutation = useMutation({
-    mutationFn: api.chat,
-    onSuccess: setLatest
-  });
-
+  const mutation = useMutation({ mutationFn: api.chat });
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (question.trim()) mutation.mutate(question.trim());
+    if (question.trim() && !mutation.isPending) mutation.mutate(question.trim());
   }
-
-  return (
-    <section className="page">
-      <header className="page-header">
-        <div>
-          <h1>Search your documents</h1>
-          <p>答案必须来自本地索引，并显示可追溯来源。</p>
-        </div>
-      </header>
-      <form className="ask-row" onSubmit={submit}>
-        <input
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          placeholder="例如：我为 GPU 学习计划了哪些事情？"
-        />
-        <button type="submit" disabled={mutation.isPending}>
-          <Send size={18} />
-          <span>{mutation.isPending ? "Sending" : "Send"}</span>
-        </button>
-      </form>
-      {mutation.error ? <div className="error">{mutation.error.message}</div> : null}
-      {latest ? (
-        <div className="answer-layout">
-          <article className="answer">
-            <div className={`confidence ${latest.confidence}`}>{latest.confidence}</div>
-            <div className="answer-mode">{latest.answer_mode}</div>
-            <p>{latest.answer}</p>
-          </article>
-          <section className="sources">
-            <h2>Sources</h2>
-            {latest.sources.length === 0 ? <p className="muted">No grounded sources found.</p> : null}
-            {latest.sources.map((source) => (
-              <div className="source-card" key={source.chunk_id}>
-                <div className="source-meta">
-                  <strong>{source.windows_path}</strong>
-                  <span>{source.page_or_segment} · score {source.score.toFixed(3)}</span>
-                </div>
-                <p>{source.excerpt}</p>
-              </div>
-            ))}
-            <h2>Retrieval trace</h2>
-            <div className="trace">{latest.trace.join(" -> ")}</div>
-          </section>
-        </div>
-      ) : (
-        <div className="empty-state">Run a Library scan first, then ask in Chinese.</div>
-      )}
-    </section>
-  );
+  return <section className="page reading-page">
+    <header className="page-header"><div><h1>文档问答</h1></div></header>
+    <form className="search-form" onSubmit={submit}><BookOpenText size={21}/>
+      <input aria-label="文档问题" value={question} onChange={e => setQuestion(e.target.value)} placeholder="想从文档里了解什么？"/>
+      <button disabled={!question.trim() || mutation.isPending}>提问 <ArrowUp size={15}/></button></form>
+    {mutation.isPending && <p role="status" className="feedback">正在查找依据…</p>}
+    {mutation.error && <div role="alert" className="error">{mutation.error.message}</div>}
+    {mutation.data && <><div className="section-heading"><h2>回答</h2></div><article className="answer"><p>{mutation.data.answer}</p></article>
+      <div className="section-heading"><h2>引用来源</h2><span>{mutation.data.sources.length} 条</span></div>
+      {mutation.data.sources.map(s => <article className="source-card" key={s.chunk_id}><strong>{basename(s.windows_path)}</strong><CitationBlock source={s}/></article>)}
+      <details className="result-details"><summary>检索详情</summary><p>{mutation.data.trace.join(" → ")}</p></details></>}
+  </section>;
 }

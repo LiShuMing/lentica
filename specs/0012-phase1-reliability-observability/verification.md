@@ -23,3 +23,7 @@ Limits: All measurements above are CPU/mock/synthetic runs. Real GPU/vLLM
 Qwen-VL/CLIP/BGE throughput curves, GPU VRAM peak sweeps, real browser E2E,
 and private-library indexing remain pending an explicitly selected GPU/service
 environment.
+
+2026-11-29 follow-up on EXIF/GPS. On the local CPU run Pillow produced a
+non-finite value for a malformed GPS rational. The reader now discards that
+coordinate; the existing malformed-metadata regression passes in the full suite.

@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
 from datetime import datetime
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from backend.app.api import pdf_pages
 from backend.app.api.schemas import (
     ChatRequest,
     ChatResponse,
@@ -36,6 +38,7 @@ from backend.app.api.schemas import (
     ScanResponse,
     SettingsResponse,
     SourceInfo,
+    SourceRegistration,
     TaskInfo,
     VisionStatusResponse,
 )
@@ -43,6 +46,7 @@ from backend.app.core.config import CLIP_MODEL, DATA_DIR, DB_PATH, TEXT_MODEL, U
 from backend.app.db.models import (
     Chunk,
     FaceDetection,
+    Image,
     File,
     ModelProfile,
     PersonAlias,
@@ -55,6 +59,7 @@ from backend.app.db.models import (
 from backend.app.db.session import get_db
 from backend.app.ingestion.faces import refresh_people_context_for_cluster
 from backend.app.ingestion.images import open_oriented_image
+from backend.app.ingestion import source_selection
 from backend.app.ingestion.scanner import ensure_default_sources, scan_documents
 from backend.app.llm.client import LocalAnswerer
 from backend.app.models.local_clip import Embedder, build_embedder
@@ -149,6 +154,28 @@ def library_sources(db: Session = Depends(get_db)) -> list[SourceInfo]:
     ]
 
 
+@router.post("/api/library/sources")
+def register_source(request: SourceRegistration, db: Session = Depends(get_db)) -> dict[str, int]:
+    """Register a local directory without starting indexing."""
+    try:
+        return {"id": source_selection.register(db, request.kind, request.root_path)}
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.put("/api/library/sources/{source_id}/active", status_code=204)
+def activate_source(source_id: int, db: Session = Depends(get_db)) -> Response:
+    """Select the source for its category, preserving prior indexed files."""
+    try:
+        source_selection.activate(db, source_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(status_code=204)
+
+
 @router.post("/api/library/scan", response_model=ScanResponse)
 def scan_library(
     source_id: int | None = None,
@@ -180,15 +207,21 @@ def enqueue_library_index(request: DocumentIndexRequest, db: Session = Depends(g
 
 
 @router.get("/api/library/files", response_model=list[FileInfo])
-def library_files(limit: int = 100, offset: int = 0, db: Session = Depends(get_db)) -> list[FileInfo]:
-    rows = db.execute(
-        select(File, func.count(Chunk.id))
+def library_files(limit: int = 100, offset: int = 0, db: Session = Depends(get_db), indexed_only: bool = False, active_only: bool = False) -> list[FileInfo]:
+    statement = (
+        select(File, Image.thumb_path, func.count(Chunk.id))
+        .outerjoin(Image, Image.file_id == File.id)
         .outerjoin(Chunk, Chunk.file_id == File.id)
         .group_by(File.id)
         .order_by(File.updated_at.desc())
         .offset(offset)
         .limit(min(limit, 500))
-    ).all()
+    )
+    if indexed_only or active_only:
+        statement = statement.join(Source, Source.id == File.source_id).where(Source.enabled.is_(True))
+    if indexed_only:
+        statement = statement.where(File.ingestion_status == "indexed")
+    rows = db.execute(statement).all()
     return [
         FileInfo(
             id=file.id,
@@ -200,16 +233,24 @@ def library_files(limit: int = 100, offset: int = 0, db: Session = Depends(get_d
             ingestion_status=file.ingestion_status,
             error=file.error,
             chunk_count=chunk_count,
+            thumb_path=thumb_path,
             title=file.document.title if file.document else Path(file.canonical_path).stem,
         )
-        for file, chunk_count in rows
+        for file, thumb_path, chunk_count in rows
     ]
+
+
+def _active_photo_root(db: Session) -> Path:
+    try:
+        return source_selection.selected_root(db, "images", get_settings().photos_source)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.post("/api/photos/index", response_model=TaskInfo)
 def enqueue_photos(request: PhotoIndexRequest, db: Session = Depends(get_db)) -> TaskInfo:
     payload = request.model_dump()
-    payload["root"] = str(get_settings().photos_source)
+    payload["root"] = str(_active_photo_root(db))
     task = enqueue_photo_index(db, payload)
     return _task_info(db, task)
 
@@ -217,7 +258,7 @@ def enqueue_photos(request: PhotoIndexRequest, db: Session = Depends(get_db)) ->
 @router.post("/api/photos/index-next", response_model=QueueControlResponse)
 def enqueue_next_photo(request: QueueNextPhotoRequest, db: Session = Depends(get_db)) -> QueueControlResponse:
     payload = request.model_dump()
-    payload["root"] = str(get_settings().photos_source)
+    payload["root"] = str(_active_photo_root(db))
     task = enqueue_next_photo_batch(db, payload)
     if not task:
         return QueueControlResponse(
@@ -241,10 +282,14 @@ def search_assets_v2(request: PhotoSearchV2Request, db: Session = Depends(get_db
     if not request.query.strip():
         raise HTTPException(status_code=400, detail="Query is required")
     result = _product_search(db, request, request.asset_types)
+    documents = {
+        row.chunk_id: {**_document_payload(row), "match_excerpt": _match_excerpt(row.text, request.query)}
+        for row in result.documents
+    }
     return PhotoSearchV2Response(
         answer=result.answer,
         hits=[asdict(hit) for hit in result.photos],
-        document_hits=[_document_payload(row) for row in result.documents],
+        document_hits=list(documents.values()),
         results=[
             dict(
                 file_id=hit.file_id,
@@ -253,7 +298,7 @@ def search_assets_v2(request: PhotoSearchV2Request, db: Session = Depends(get_db
                 score=hit.score,
                 unit_ids=list(hit.unit_ids),
                 photo=asdict(hit.photo) if hit.photo is not None else None,
-                documents=[_document_payload(row) for row in hit.documents],
+                documents=[documents[row.chunk_id] for row in hit.documents],
             )
             for hit in result.results
         ],
@@ -273,8 +318,33 @@ def _product_search(db: Session, request: PhotoSearchRequest, asset_types: list[
     )
 
 
+def _match_excerpt(text: str, query: str) -> str:
+    """Select a short verbatim window around a literal match in a final chunk."""
+    length = 144
+    if len(text) <= length:
+        return text
+    terms = list(dict.fromkeys(query.split()))[:12]
+    phrases = [query.strip(), *terms]
+    start = 0
+    for phrase in phrases:
+        if not phrase or len(phrase) > len(text):
+            continue
+        match = re.search(re.escape(phrase), text, re.IGNORECASE)
+        if match:
+            context = max(0, min(40, length - len(phrase)))
+            start = max(0, match.start() - context)
+            if start and text[start - 1].isascii() and text[start - 1].isalnum():
+                boundary = re.search(r"\s+", text[start:match.start()])
+                if boundary:
+                    start += boundary.end()
+            break
+    end = start + length
+    return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
+
+
 def _document_payload(row: service.RetrievedSource) -> dict[str, object]:
     """Project final selected chunk records into the existing citation contract."""
+    marker = re.fullmatch(r"p\.([1-9]\d*)\.[1-9]\d*", row.page_or_segment) if row.pdf_version else None
     return dict(
         file_id=row.file_id,
         chunk_id=row.chunk_id,
@@ -283,7 +353,15 @@ def _document_payload(row: service.RetrievedSource) -> dict[str, object]:
         page_or_segment=row.page_or_segment,
         score=row.score,
         excerpt=row.text[:360],
+        page_number=int(marker[1]) if marker else None,
+        pdf_version=row.pdf_version if marker else None,
     )
+
+
+@router.get("/api/documents/{file_id}/pages/{page}")
+def document_page(file_id: int, page: int, version: str, db: Session = Depends(get_db)) -> Response:
+    """Open a read-only rendition of the indexed citation."""
+    return pdf_pages.render_page(db, file_id, version, page)
 
 
 @router.get("/api/photos/thumb/{name}")
@@ -300,6 +378,15 @@ def photo_thumbnail(name: str) -> FileResponse:
 def list_tasks(limit: int = 50, db: Session = Depends(get_db)) -> list[TaskInfo]:
     tasks = db.scalars(select(ProcessingTask).order_by(ProcessingTask.id.desc()).limit(min(limit, 200))).all()
     return [_task_info(db, task) for task in tasks]
+
+
+@router.get("/api/tasks/{task_id}", response_model=TaskInfo)
+def task_status(task_id: int, db: Session = Depends(get_db)) -> TaskInfo:
+    """Return the progress of an explicitly requested library indexing task."""
+    task = db.get(ProcessingTask, task_id)
+    if task is None:
+        raise HTTPException(404, "找不到这个任务")
+    return _task_info(db, task)
 
 
 @router.get("/api/queue/status", response_model=QueueStatusResponse)
@@ -518,18 +605,7 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatRespo
         for item in retrieved
     ]
     answer = await LocalAnswerer().answer(question, evidence)
-    sources = [
-        ChatSource(
-            file_id=item.file_id,
-            chunk_id=item.chunk_id,
-            path=item.path,
-            windows_path=item.windows_path,
-            page_or_segment=item.page_or_segment,
-            score=item.score,
-            excerpt=item.text[:360],
-        )
-        for item in retrieved
-    ]
+    sources = [ChatSource(**_document_payload(item)) for item in retrieved]
     confidence = "low" if not sources else ("high" if sources[0].score > 0.35 else "medium")
     return ChatResponse(
         answer=answer,

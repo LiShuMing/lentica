@@ -21,6 +21,7 @@ export type Source = {
 };
 
 export type FileInfo = {
+  thumb_path?: string | null;
   id: number;
   canonical_path: string;
   windows_path: string;
@@ -69,8 +70,11 @@ export type ChatResponse = {
     path: string;
     windows_path: string;
     page_or_segment: string;
+    pdf_version?: string | null;
+    page_number?: number | null;
     score: number;
     excerpt: string;
+    match_excerpt?: string | null;
   }>;
 };
 
@@ -225,9 +229,29 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || response.statusText);
+    let detail;
+    try { detail = JSON.parse(text).detail; } catch { /* A proxy can return plain text. */ }
+    throw new Error(typeof detail === "string" ? detail : text || response.statusText);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+export function photoBatchSettings(settings: QueueStatus["settings"]): PhotoIndexRequest {
+  const limits = {
+    limit: settings.photo_limit, max_indexed: settings.photo_max_indexed,
+    probe_limit: settings.photo_probe_limit, unindexed_only: true
+  };
+  if (settings.worker_mode === "smoke") {
+    return { ...limits, captioner_kind: "basic", embedder_kind: "hash", device: "cpu" };
+  }
+  return {
+    ...limits, captioner_kind: "qwen-vl", vision_backend: settings.vision_backend,
+    vision_endpoint: settings.vision_endpoint, vision_model: settings.vision_model,
+    vision_timeout_seconds: settings.vision_timeout_seconds, vision_fallback: settings.vision_fallback,
+    embedder_kind: "clip", text_embedder_kind: "bge", device: "cuda",
+    embedding_device: settings.vision_backend === "vllm" ? "cpu" : "cuda"
+  };
 }
 
 export const api = {
@@ -242,8 +266,14 @@ export const api = {
   settings: () => request<Settings>("/api/settings"),
   models: () => request<ModelInfo[]>("/api/models"),
   sources: () => request<Source[]>("/api/library/sources"),
-  files: () => request<FileInfo[]>("/api/library/files?limit=200"),
+  registerSource: (value: { root_path: string; kind: "documents" | "images" }) =>
+    request<{ id: number }>("/api/library/sources", { method: "POST", body: JSON.stringify(value) }),
+  activateSource: (id: number) =>
+    request<void>(`/api/library/sources/${id}/active`, { method: "PUT" }),
+  recentFiles: () => request<FileInfo[]>("/api/library/files?limit=8&indexed_only=true"),
+  files: () => request<FileInfo[]>("/api/library/files?limit=200&active_only=true"),
   scan: () => request<ScanResponse>("/api/library/scan?max_files=100", { method: "POST" }),
+  task: (id: number) => request<TaskInfo>(`/api/tasks/${id}`),
   tasks: () => request<TaskInfo[]>("/api/tasks"),
   queueStatus: () => request<QueueStatus>("/api/queue/status"),
   visionStatus: () => request<VisionStatus>("/api/vision/status"),

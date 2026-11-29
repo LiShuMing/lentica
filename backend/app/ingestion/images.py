@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -222,6 +223,6 @@ def _gps_to_degrees(values: object, ref: str) -> float | None:
         result = _ratio_to_float(deg) + _ratio_to_float(minutes) / 60.0 + _ratio_to_float(seconds) / 3600.0
         if ref in {"S", "W"}:
             result = -abs(result)
-        return result
+        return result if math.isfinite(result) else None
     except Exception:  # noqa: BLE001
         return None

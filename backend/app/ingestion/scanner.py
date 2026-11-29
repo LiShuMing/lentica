@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
@@ -29,7 +30,11 @@ def ensure_default_sources(db: Session, commit=None) -> None:
         if not exists:
             if db.scalar(select(Source.id).where(Source.name == name)):
                 name = f"{name} ({root_path})"
-            db.add(Source(name=name, root_path=root_path, kind=kind, enabled=True))
+            db.execute(
+                insert(Source)
+                .values(name=name, root_path=root_path, kind=kind, enabled=True)
+                .on_conflict_do_nothing(index_elements=[Source.root_path])
+            )
     (commit or db.commit)()
 
 

@@ -20,6 +20,7 @@ class RetrievedSource:
     page_or_segment: str
     text: str
     score: float
+    pdf_version: str | None = None
 
 
 @dataclass
@@ -100,10 +101,10 @@ def _index(db: Session) -> DocumentIndex:
         return cache[revision]
 
 
-def search_knowledge(db: Session, query: str, limit: int = 8) -> list[RetrievedSource]:
+def _rank_chunks(db: Session, query: str) -> list[RetrievedSource]:
     from sklearn.metrics.pairwise import cosine_similarity
 
-    if not query.strip() or limit <= 0:
+    if not query.strip():
         return []
     index = _index(db)
     if index.matrix is None:
@@ -114,7 +115,24 @@ def search_knowledge(db: Session, query: str, limit: int = 8) -> list[RetrievedS
         boosted = float(score) + _exact_match_boost(query, source.text, source.path, source.windows_path)
         if boosted > 0:
             results.append(replace(source, score=boosted))
-    return sorted(results, key=lambda item: (-item.score, item.chunk_id))[:limit]
+    return sorted(results, key=lambda item: (-item.score, item.chunk_id))
+
+
+def search_knowledge(db: Session, query: str, limit: int = 8) -> list[RetrievedSource]:
+    """Return the top native chunks for callers using a chunk budget."""
+    return _rank_chunks(db, query)[:limit] if limit > 0 else []
+
+
+def search_document_files(db: Session, query: str, file_limit: int) -> dict[int, list[RetrievedSource]]:
+    """Rank each file by its best chunk and retain up to two positive citations."""
+    files: dict[int, list[RetrievedSource]] = {}
+    for chunk in _rank_chunks(db, query):
+        if chunk.file_id not in files and len(files) >= file_limit:
+            continue
+        supports = files.setdefault(chunk.file_id, [])
+        if len(supports) < 2:
+            supports.append(chunk)
+    return files
 
 
 def _exact_match_boost(query: str, content: str, path: str, windows_path: str) -> float:

@@ -28,7 +28,8 @@ class SqlAssetStore:
     and index construction reads happen separately before this adapter is called.
     """
 
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, document_supports: Mapping[int, tuple[int, ...]] | None = None) -> None:
+        self.document_supports = document_supports or {}
         self.db = db
         self.calls = 0
         self.file_ids: tuple[int, ...] = ()
@@ -51,7 +52,8 @@ class SqlAssetStore:
                     chunk_id = (unit.unit_id - 1) // 2
                     if unit.unit_id % 2 != 1 or chunk_id <= 0:
                         raise ValueError("Final document unit namespace differs")
-                    expected_chunks[chunk_id] = hit.asset_id
+                    for identifier in self.document_supports.get(hit.asset_id, (chunk_id,)):
+                        expected_chunks[identifier] = hit.asset_id
                 elif unit.kind == "image" and unit.unit_id == hit.asset_id * 2:
                     image_ids.add(hit.asset_id)
                 else:

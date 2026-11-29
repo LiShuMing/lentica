@@ -33,18 +33,19 @@ export function PeoplePage() {
     <section className="page">
       <header className="page-header">
         <div>
-          <h1>People</h1>
-          <p>本地人脸 embedding 聚类；这里只给 cluster 命名，不做自动身份识别。</p>
+          <h1>人物</h1>
         </div>
         <button onClick={() => indexFaces.mutate()} disabled={indexFaces.isPending}>
           <RefreshCw size={18} />
-          <span>Index faces</span>
+          <span>索引人脸</span>
         </button>
       </header>
-      {indexFaces.data ? <div className="status-line">Queued face indexing task #{indexFaces.data.id}</div> : null}
+      {indexFaces.data ? <div className="status-line">人脸索引已入队 · #{indexFaces.data.id}</div> : null}
+      {people.isLoading && <p role="status">正在读取人物…</p>}
+      {(indexFaces.error || updatePerson.error) && <p className="error" role="alert">{(indexFaces.error || updatePerson.error)?.message}</p>}
       {people.error ? <div className="error">{people.error.message}</div> : null}
-      {!clusters.length ? (
-        <div className="empty-state">还没有人物聚类。先运行照片索引，或点击 Index faces 补跑已索引照片。</div>
+      {!people.isLoading && !people.error && !clusters.length ? (
+        <div className="empty-state">暂无人物。可为已索引的照片建立人脸索引。</div>
       ) : null}
       <div className="people-grid">
         {visible.map((cluster) => (
@@ -53,7 +54,7 @@ export function PeoplePage() {
       </div>
       {ignored.length ? (
         <>
-          <h2>Ignored</h2>
+          <h2>已忽略</h2>
           <div className="people-grid compact">
             {ignored.map((cluster) => (
               <PersonCard key={cluster.id} cluster={cluster} updatePerson={updatePerson.mutate} />
@@ -95,16 +96,16 @@ function PersonCard({
         <div className="source-meta">
           <strong>{cluster.display_name || cluster.label}</strong>
           <span>
-            {cluster.face_count} faces · {cluster.photo_count} photos
-            {cluster.confidence != null ? ` · sim ${cluster.confidence.toFixed(2)}` : ""}
+            {cluster.face_count} 张人脸 · {cluster.photo_count} 张照片
+            {cluster.confidence != null ? ` · 相似度 ${cluster.confidence.toFixed(2)}` : ""}
           </span>
         </div>
         <div className="person-edit">
-          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Display name" />
-          <input value={aliases} onChange={(event) => setAliases(event.target.value)} placeholder="Aliases, comma separated" />
-          <button onClick={() => updatePerson({ id: cluster.id, display_name: name, aliases: parsedAliases })}>Save</button>
+          <input value={name} onChange={(event) => setName(event.target.value)} aria-label="姓名" placeholder="姓名" />
+          <input value={aliases} onChange={(event) => setAliases(event.target.value)} aria-label="别名" placeholder="别名，以逗号分隔" />
+          <button onClick={() => updatePerson({ id: cluster.id, display_name: name, aliases: parsedAliases })}>保存</button>
           <button className="secondary-button" onClick={() => updatePerson({ id: cluster.id, ignored: !cluster.ignored })}>
-            {cluster.ignored ? "Restore" : "Ignore"}
+            {cluster.ignored ? "恢复" : "忽略"}
           </button>
         </div>
       </div>

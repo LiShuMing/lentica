@@ -1,0 +1,5 @@
+id = "0013-document-file-candidates"
+title = "Select document candidates by file"
+status = "implemented"
+components = ["backend"]
+requirements = ["FILE-1", "FILE-2"]

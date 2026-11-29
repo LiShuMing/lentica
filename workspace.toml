@@ -62,3 +62,12 @@ check = "python -m pytest tests/test_learning.py"
 spec = "specs/0010-project-benchmark"
 entrypoint = "python -m backend.app.evaluation.product_benchmark --help"
 access = "explicit-public-synthetic-cpu"
+
+[features.search_workspace]
+spec = "specs/0014-search-workspace"
+candidate_spec = "specs/0013-document-file-candidates"
+components = ["backend", "frontend"]
+
+[features.library_source_selection]
+spec = "specs/0015-library-source-selection"
+components = ["backend", "frontend"]

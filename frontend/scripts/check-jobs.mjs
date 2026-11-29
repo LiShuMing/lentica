@@ -82,8 +82,8 @@ function renderHtml() {
 
 // 1. Loading state
 let html = renderHtml();
-assert.match(html, /Loading queue status/);
-assert.match(html, /Loading tasks/);
+assert.match(html, /正在读取队列/);
+assert.match(html, /正在读取任务/);
 
 // 2. Empty state when queries succeed with no tasks
 queryState.tasks = { data: [], error: null, isLoading: false, dataUpdatedAt: 100 };
@@ -120,7 +120,7 @@ queryState["queue-status"] = {
   dataUpdatedAt: 100
 };
 html = renderHtml();
-assert.match(html, /No queued or historical tasks yet/);
+assert.match(html, /暂无任务记录/);
 
 // 3. API/config error + degraded vision/fallback state + real vector/fallback load display
 queryState["queue-status"].error = new Error("Invalid queue settings; refusing to enable defaults");
@@ -160,9 +160,9 @@ queryState.tasks = {
   dataUpdatedAt: 200
 };
 html = renderHtml();
-assert.match(html, /Queue configuration\/status error: Invalid queue settings/);
-assert.match(html, /Degraded mode active:/);
-assert.match(html, /1 imgs · 6 vec · 1 fallback/);
+assert.match(html, /无法读取队列配置 · Invalid queue settings/);
+assert.match(html, /部分处理已降级/);
+assert.match(html, /1 张照片 · 6 个向量 · 回退 1 次/);
 
 // 4. Task state transition highlight (running -> succeeded) and stale poll rejection
 queryState.tasks = {

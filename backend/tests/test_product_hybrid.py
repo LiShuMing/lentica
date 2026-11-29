@@ -309,3 +309,55 @@ def test_evidence_store_extension_is_exclusive_and_missing_records_raise():
         searcher.search(
             contracts.SearchQuery("x"), stages.StageConfig(contracts.SearchConfig((contracts.Branch("text"),), top_k=1))
         )
+
+
+def test_mixed_window_preserves_two_citations_without_second_rank_vote(db, source):
+    from backend.app.retrieval import query_plan
+    from backend.app.retrieval.hybrid import units
+
+    for number in range(200):
+        add_document(db, source, f"doc-{number}", ["needle", "needle"])
+    db.commit()
+    plan = query_plan.build_retrieval_plan(db, "needle", expand=photo_search.expand_query, asset_types=["document"])
+    prepared = asset_search._prepare(db, plan, 200, None)
+    assert len(prepared.rankings["document.tfidf"]) == 200
+    assert all(len(supports) == 2 for supports in prepared.documents.values())
+
+    # Independent photo lists fill the fused window. The actual coordinator
+    # and SQL store must still resolve both supports of every selected document.
+    for branch in range(6):
+        ids = range(1000 + 200 * branch, 1200 + 200 * branch)
+        name = f"photo.fixture-{branch}"
+        prepared.rankings[name] = tuple(identifier * 2 for identifier in ids)
+        prepared.weights[name] = 1.0
+        for identifier in ids:
+            file = models.File(
+                id=identifier,
+                source_id=source.id,
+                canonical_path=f"/fixture/{identifier}.jpg",
+                windows_path=f"{identifier}.jpg",
+                file_type="jpg",
+                ingestion_status="indexed",
+            )
+            db.add_all([file, models.Image(file_id=identifier)])
+            unit = units.RetrievalUnit(
+                identifier * 2, identifier, "image", metadata={"asset_type": "photo", "eligible": True}
+            )
+            prepared.catalog[unit.unit_id] = unit
+    db.commit()
+    result, store, window = asset_search._run_pipeline(db, prepared, "needle", 100, 200)
+    doc_ids = set(result.records) & set(prepared.documents)
+    assert window == 1000 and len(result.hits) == 100 and doc_ids and store.calls == 1
+    for identifier in doc_ids:
+        assert set(result.records[identifier].chunks) == {s.chunk_id for s in prepared.documents[identifier]}
+
+
+def test_search_excerpt_locates_late_literal_without_changing_legacy_excerpt():
+    from backend.app.api import routes
+
+    text = "开头" * 310 + "NEEDLE [v2]" + "后续" * 120
+    shown = routes._match_excerpt(text, "needle [v2]")
+    assert "NEEDLE [v2]" in shown and shown.startswith("…") and shown.endswith("…")
+    assert shown.strip("…") in text and len(shown) <= 146
+    assert routes._match_excerpt(text, "missing") == text[:144] + "…"
+    assert routes._match_excerpt("短摘录", "短") == "短摘录"

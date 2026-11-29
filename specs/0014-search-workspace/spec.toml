@@ -1,0 +1,5 @@
+id = "0014-search-workspace"
+title = "Local search workspace and PDF evidence"
+status = "implemented"
+components = ["frontend", "backend"]
+requirements = ["UI-1", "UI-2", "UI-3", "UI-4", "PAGE-1"]

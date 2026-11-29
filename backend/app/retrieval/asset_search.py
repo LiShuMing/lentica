@@ -59,7 +59,7 @@ class _Prepared:
     rankings: dict[str, tuple[int, ...]]
     weights: dict[str, float]
     photos: photo_search.PhotoCandidates | None
-    documents: dict[int, service.RetrievedSource]
+    documents: dict[int, list[service.RetrievedSource]]
     debug: dict[str, object]
 
 
@@ -87,12 +87,10 @@ def _prepare(
                 )
         debug.update(photos.debug)
     if plan.use_document_retrieval:
-        # Existing cached TF-IDF/exact policy is an unfused native branch. It
-        # remains a compatibility helper for callers outside this main service.
-        candidates = service.search_knowledge(db, plan.original_query, limit=window)
+        documents = service.search_document_files(db, plan.original_query, file_limit=window)
+        candidates = [rows[0] for rows in documents.values()]
         for row in candidates:
             identifier = row.chunk_id * 2 + 1
-            documents[row.chunk_id] = row
             catalog[identifier] = units.RetrievalUnit(
                 identifier,
                 row.file_id,
@@ -123,26 +121,27 @@ def _present(result: stages.StageResult, prepared: _Prepared, plan: query_plan.R
                     sources=[part.branch.removeprefix("photo.") for part in evidence.fusion_hit.contributions],
                 )
             else:
-                chunk_id = (unit.unit_id - 1) // 2
-                chunk = record.chunks[chunk_id]
-                citations.append(
-                    service.RetrievedSource(
-                        hit.asset_id,
-                        chunk.id,
-                        record.file.canonical_path,
-                        record.file.windows_path,
-                        chunk.page_or_segment,
-                        chunk.text,
-                        prepared.documents[chunk.id].score,
+                for support in prepared.documents[hit.asset_id]:
+                    chunk = record.chunks[support.chunk_id]
+                    citations.append(
+                        service.RetrievedSource(
+                            hit.asset_id,
+                            chunk.id,
+                            record.file.canonical_path,
+                            record.file.windows_path,
+                            chunk.page_or_segment,
+                            chunk.text,
+                            support.score,
+                            record.file.sha256 if record.file.file_type == "pdf" else None,
+                        )
                     )
-                )
         presented.append(
             AssetHit(
                 hit.asset_id,
                 str(hit.evidence[0].unit.metadata["asset_type"]),
                 rank,
                 hit.fusion_score,
-                tuple(e.unit.unit_id for e in hit.evidence),
+                tuple(c.chunk_id * 2 + 1 for c in citations) if citations else (hit.asset_id * 2,),
                 photo,
                 tuple(citations),
             )
@@ -156,7 +155,8 @@ def _run_pipeline(
     """Compose ranked-ID routes, bounded aggregation and one final SQL store."""
     metadata = {identifier: unit.metadata for identifier, unit in prepared.catalog.items()}
     retrievers = {name: adapters.RankedListRetriever(ids, metadata=metadata) for name, ids in prepared.rankings.items()}
-    store = asset_store.SqlAssetStore(db)
+    support_ids = {file_id: tuple(s.chunk_id for s in rows) for file_id, rows in prepared.documents.items()}
+    store = asset_store.SqlAssetStore(db, support_ids)
     pipeline = stages.StagedSearch(retrievers, units.UnitCatalog(list(prepared.catalog.values())), evidence_store=store)
     candidate_window = min(1000, max(limit, sum(len(ids) for ids in prepared.rankings.values())))
     config = stages.StageConfig(

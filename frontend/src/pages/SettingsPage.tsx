@@ -4,37 +4,32 @@ import { api } from "../api/client";
 export function SettingsPage() {
   const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const data = settings.data;
-
-  return (
-    <section className="page">
-      <header className="page-header">
-        <div>
-          <h1>Settings</h1>
-          <p>显示配置是否存在，不显示任何密钥原文。</p>
-        </div>
-      </header>
-      {data ? (
-        <div className="settings-list">
-          <Setting label="Project .env present" value={data.env_file_present ? "yes" : "no"} />
-          <Setting label="Runtime mode" value={data.runtime_mode} />
-          <Setting label="External API enabled" value={data.external_api_enabled ? "yes" : "no"} />
-          <Setting label="Legacy LLM env detected" value={data.legacy_llm_env_present ? "yes, ignored" : "no"} />
-          <Setting label="Documents source" value={`${data.documents_source} (${data.documents_source_exists ? "exists" : "missing"})`} />
-          <Setting label="Photos source" value={`${data.photos_source} (${data.photos_source_exists ? "exists" : "missing"})`} />
-          <Setting label="SQLite database" value={data.database_path} />
-        </div>
-      ) : (
-        <div className="empty-state">Loading settings...</div>
-      )}
-    </section>
-  );
-}
-
-function Setting({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="setting-row">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
+  return <section className="page reading-page">
+    <header className="page-header"><h1>设置</h1><a href="#library">管理当前来源</a></header>
+    {settings.isLoading && <p role="status">正在读取设置…</p>}
+    {settings.error && <p className="error" role="alert">无法读取设置 · {settings.error.message}</p>}
+    {data && <>
+      <h2>资料位置</h2>
+      <dl className="ledger">
+        {[
+          {name: "默认文档目录", path: data.documents_source, exists: data.documents_source_exists},
+          {name: "默认图片目录", path: data.photos_source, exists: data.photos_source_exists},
+          {name: "索引数据库", path: data.database_path, exists: undefined}
+        ].map(({name, path, exists}) => <div key={name}>
+          <dt>{name}</dt>
+          <dd><details><summary>{path.split(/[\\/]/).filter(Boolean).pop() || path}</summary><code>{path}</code></details>
+            {exists === false && <span className="error-inline">目录缺失</span>}</dd>
+        </div>)}
+      </dl>
+      <h2>运行环境</h2>
+      <dl className="ledger">
+        <div><dt>运行模式</dt><dd>{data.runtime_mode === "local_only" ? "仅本机" : data.runtime_mode}</dd></div>
+        <div><dt>外部 API</dt><dd>{data.external_api_enabled ? "已启用" : "已关闭"}</dd></div>
+      </dl>
+      <details className="fold"><summary>环境配置</summary><dl className="ledger">
+        <div><dt>项目 .env</dt><dd>{data.env_file_present ? "已检测到" : "未检测到"}</dd></div>
+        <div><dt>旧版 LLM 配置</dt><dd>{data.legacy_llm_env_present ? "已检测到，已忽略" : "未检测到"}</dd></div>
+      </dl></details>
+    </>}
+  </section>;
 }
