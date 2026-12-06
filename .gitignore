@@ -46,3 +46,5 @@ tags
 *.swp
 /learning/gpu-llm/experiments/chapter03/cuda_basics
 **/requirements-lock.txt
+# roborev snapshots
+/.roborev/
