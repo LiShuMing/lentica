@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from pathlib import Path
 
+from norma.retrieval import SQLiteVectorBackend
+from norma.storage import SQLiteBackend, SQLiteConfig, configure_sqlite_connection
 from sqlalchemy import create_engine, event
+from sqlalchemy.engine.url import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from backend.app.core.config import get_settings
@@ -18,10 +22,47 @@ engine = create_engine(
 )
 
 
+def _sqlite_db_path(database_url: str | None = None) -> Path | str:
+    """Resolve the local SQLite path from a SQLAlchemy database URL."""
+    url = make_url(database_url or get_settings().database_url)
+    db = url.database
+    if not db or db == ":memory:":
+        return ":memory:"
+    return Path(db)
+
+
 @event.listens_for(engine, "connect")
 def _sqlite_options(connection, _record):
-    connection.execute("PRAGMA journal_mode=WAL")
-    connection.execute("PRAGMA busy_timeout=30000")
+    configure_sqlite_connection(
+        connection,
+        SQLiteConfig(
+            path=_sqlite_db_path(),
+            busy_timeout_ms=30000,
+            wal_mode=True,
+        ),
+        set_row_factory=False,
+    )
+
+
+def open_norma_backend(
+    database_url: str | None = None,
+    *,
+    read_only: bool = False,
+) -> SQLiteBackend:
+    """Open a thread-safe :class:`norma.storage.SQLiteBackend` over Lentica's SQLite DB."""
+    return SQLiteBackend(
+        SQLiteConfig(
+            path=_sqlite_db_path(database_url),
+            busy_timeout_ms=30000,
+            wal_mode=True,
+            read_only=read_only,
+        )
+    )
+
+
+def open_norma_vector_store(backend: SQLiteBackend) -> SQLiteVectorBackend:
+    """Create a generation-aware :class:`norma.retrieval.SQLiteVectorBackend` on ``backend``."""
+    return SQLiteVectorBackend(backend, prefer_numpy=True)
 
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)

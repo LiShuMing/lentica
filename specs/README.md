@@ -53,3 +53,4 @@ verification.md together. An evidence-only or template-only edit does not pass.
 - [0013: Document candidate budgets](0013-document-file-candidates/README.md) covers file-level ranking and supporting chunks.
 - [0014: Search workspace](0014-search-workspace/README.md) covers search navigation, result presentation and verified PDF pages.
 - [0015: Library source selection](0015-library-source-selection/README.md) covers registering and switching local source directories.
+- [0016: Adopt norma storage primitives](0016-adopt-norma-storage-primitives/README.md) delegates SQLite PRAGMA setup to `norma` and exposes `SQLiteBackend` / `SQLiteVectorBackend` helpers.
