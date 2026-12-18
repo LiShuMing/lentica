@@ -18,6 +18,9 @@ float32 store.
 - `NORMA-3`: Expose `open_norma_backend()` and `open_norma_vector_store()` helpers in
   `backend/app/db/session.py` providing `BulkReadLane` and generation-aware `numpy-f32` SIMD
   vector search alongside existing SQLAlchemy models.
+- `NORMA-4`: Delegate `backend/app/evaluation/metrics.py` (`metrics_for_case`) to `norma.eval`
+  and `backend/app/retrieval/fusion.py` (`weighted_rrf`) to `norma.retrieval.fuse_channels`
+  while preserving `backend/app/retrieval/hybrid/`'s stdlib-only core boundary.
 
 ## Non-Goals
 

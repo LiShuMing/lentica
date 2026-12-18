@@ -2,4 +2,4 @@ id = "0016-adopt-norma-storage-primitives"
 title = "Adopt norma SQLite PRAGMA and generation vector primitives"
 status = "implemented"
 components = ["backend"]
-requirements = ["NORMA-1", "NORMA-2", "NORMA-3"]
+requirements = ["NORMA-1", "NORMA-2", "NORMA-3", "NORMA-4"]
