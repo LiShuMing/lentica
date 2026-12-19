@@ -18,6 +18,9 @@ RRF fusion onto `norma`, three remaining backend helpers still duplicate `norma`
   while preserving byte-for-byte identical `request_key` hashes.
 - `NORMA-W3`: Delegate `backend/app/workers/queue_controller.py:save_queue_settings` to
   `norma.blobs.atomic_write_text` while preserving `fsync` and atomic rename semantics.
+- `NORMA-W4`: Remove the thin `backend/app/retrieval/fusion.py` forwarding module (`RetrievalHit` /
+  `FusedHit` / `weighted_rrf`); call `norma.retrieval.fuse_channels` directly from `photo_search.py`
+  with integer `asset_id` ranking lists.
 
 ## Non-Goals
 

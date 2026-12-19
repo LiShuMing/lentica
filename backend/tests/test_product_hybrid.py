@@ -143,9 +143,9 @@ def test_photo_only_policy_matches_legacy_without_using_legacy_fusion_in_main(db
     expected = photo_search.PhotoSearch(db, encoder).search("red", limit=3)[1]
 
     def forbidden(*_args, **_kwargs):
-        raise AssertionError("main flow cannot call legacy weighted_rrf")
+        raise AssertionError("main flow cannot call legacy photo_search fuse_channels")
 
-    monkeypatch.setattr(photo_search, "weighted_rrf", forbidden)
+    monkeypatch.setattr(photo_search, "fuse_channels", forbidden)
     result = asset_search.search_assets(db, "red", limit=3, asset_types=["photo"], embedders=embeddings)
     assert [asdict(hit) for hit in result.photos] == [asdict(hit) for hit in expected]
     assert result.debug["pipeline"] == "staged-hybrid"

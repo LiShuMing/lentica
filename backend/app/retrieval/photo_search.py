@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
+from norma.retrieval import fuse_channels
 from sqlalchemy import extract, select
 from sqlalchemy.orm import Session
 
@@ -14,7 +15,6 @@ from backend.app.db.models import File, Image, PhotoVector, Source
 from backend.app.ingestion.faces import people_for_files
 from backend.app.models.local_clip import Embedder, HashEmbedder
 from backend.app.retrieval import photo_features
-from backend.app.retrieval.fusion import RetrievalHit, weighted_rrf
 from backend.app.retrieval.query_plan import RetrievalPlan, build_retrieval_plan
 from backend.app.retrieval.vector_store import NumpyVectorScorer, VectorScorer, score_rows
 
@@ -66,7 +66,7 @@ class PhotoCandidates:
 
     candidates: dict[int, dict[str, object]]
     metadata: dict[int, tuple[float, list[str], list[str]]]
-    rankings: dict[str, list[RetrievalHit]]
+    rankings: dict[str, list[int]]
     weights: dict[str, float]
     debug: dict[str, object]
 
@@ -149,9 +149,15 @@ class PhotoSearch:
         prepared = self._collect_candidates(query, visual_query_vector, text_query_vector, limit, plan)
         candidates = prepared.candidates
         result_lists, weights = prepared.rankings, prepared.weights
-        fused = weighted_rrf(result_lists, weights=weights)
+        active_weights = {name: max(0.0, float(weights.get(name, 1.0))) for name in result_lists}
+        fused = fuse_channels(
+            {name: [str(asset_id) for asset_id in ids] for name, ids in result_lists.items()},
+            weights=active_weights,
+            rrf_k=60,
+        )
+        fused.sort(key=lambda item: (-item.score, int(item.doc_id)))
         fused_scores = _normalize_rrf_scores(fused, weights)
-        fused_sources = {hit.asset_id: hit.sources for hit in fused}
+        fused_sources = {int(hit.doc_id): sorted(hit.channel_ranks.keys()) for hit in fused}
         hits: list[PhotoHit] = []
         for file_id, item in candidates.items():
             if file_id not in fused_scores:
@@ -305,10 +311,8 @@ class PhotoSearch:
                 if score:
                     lexical.append((file_id, float(score)))
             result_lists["ocr_lexical"] = [
-                RetrievalHit(file_id, rank, score, "ocr_lexical")
-                for rank, (file_id, score) in enumerate(
-                    sorted(lexical, key=lambda row: (-row[1], row[0]))[: max(limit, 50)], 1
-                )
+                file_id
+                for file_id, _score in sorted(lexical, key=lambda row: (-row[1], row[0]))[: max(limit, 50)]
             ]
         weights = _retriever_weights(query)
         if plan.use_ocr_lexical:
@@ -539,7 +543,7 @@ def _independent_retrieval_lists(
     metadata_by_file: dict[int, tuple[float, list[str], list[str]]],
     *,
     limit: int,
-) -> dict[str, list[RetrievalHit]]:
+) -> dict[str, list[int]]:
     """Build rankings per embedding space; scores stay within their own retriever."""
     source_scores: dict[str, list[tuple[int, float]]] = {
         "visual": [],
@@ -590,13 +594,11 @@ def _independent_retrieval_lists(
         if metadata_score > 0:
             source_scores["metadata"].append((file_id, metadata_score))
 
-    rankings: dict[str, list[RetrievalHit]] = {}
+    rankings: dict[str, list[int]] = {}
     for source, scores in source_scores.items():
         rankings[source] = [
-            RetrievalHit(asset_id=file_id, rank=rank, score=score, source=source)
-            for rank, (file_id, score) in enumerate(
-                sorted(scores, key=lambda item: item[1], reverse=True)[:limit], start=1
-            )
+            file_id
+            for file_id, _score in sorted(scores, key=lambda item: item[1], reverse=True)[:limit]
         ]
     return rankings
 
@@ -623,8 +625,8 @@ def _retriever_weights(query: str) -> dict[str, float]:
 def _normalize_rrf_scores(fused, weights: dict[str, float], k: int = 60) -> dict[int, float]:
     maximum = sum(max(0.0, value) for value in weights.values()) / (k + 1)
     if maximum <= 0:
-        return {hit.asset_id: 0.0 for hit in fused}
-    return {hit.asset_id: round(min(1.0, hit.score / maximum), 6) for hit in fused}
+        return {int(hit.doc_id): 0.0 for hit in fused}
+    return {int(hit.doc_id): round(min(1.0, hit.score / maximum), 6) for hit in fused}
 
 
 def _namespace_weights(query: str) -> dict[str, float]:

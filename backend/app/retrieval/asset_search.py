@@ -77,13 +77,13 @@ def _prepare(
             raise ValueError("Photo search requires an explicit embedder factory")
         visual, text = embedders()
         photos = photo_search.PhotoSearch(db, visual, text).prepare(plan.original_query, plan=plan, window=window)
-        for name, hits in photos.rankings.items():
-            rankings["photo." + name] = tuple(hit.asset_id * 2 for hit in hits)
+        for name, asset_ids in photos.rankings.items():
+            rankings["photo." + name] = tuple(asset_id * 2 for asset_id in asset_ids)
             weights["photo." + name] = photos.weights[name]
-            for hit in hits:
-                kind = photo_search.photo_asset_type(photos.candidates[hit.asset_id]["image"])
-                catalog[hit.asset_id * 2] = units.RetrievalUnit(
-                    hit.asset_id * 2, hit.asset_id, "image", metadata={"asset_type": kind, "eligible": True}
+            for asset_id in asset_ids:
+                kind = photo_search.photo_asset_type(photos.candidates[asset_id]["image"])
+                catalog[asset_id * 2] = units.RetrievalUnit(
+                    asset_id * 2, asset_id, "image", metadata={"asset_type": kind, "eligible": True}
                 )
         debug.update(photos.debug)
     if plan.use_document_retrieval:
