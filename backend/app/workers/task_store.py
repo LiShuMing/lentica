@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
+from norma.blobs import canonical_json, sha256_bytes
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -23,8 +22,8 @@ class LostLease(RuntimeError):
 
 
 def enqueue_task(db, stage: str, payload: dict, *, priority: int = 100) -> ProcessingTask:
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    request_key = hashlib.sha256(f"{stage}:{encoded}".encode()).hexdigest()
+    encoded = canonical_json(payload)
+    request_key = sha256_bytes(f"{stage}:{encoded}".encode())
     active = select(ProcessingTask).where(
         ProcessingTask.request_key == request_key, ProcessingTask.state.in_(["queued", "running"])
     )

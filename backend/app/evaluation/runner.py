@@ -36,10 +36,9 @@ def run(fixture: Path, *, embedder_kind: str = "hybrid", device: str = "cpu", li
 
 
 def _percentile(values: list[float], percentile: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    return round(ordered[min(len(ordered) - 1, int((len(ordered) - 1) * percentile))], 2)
+    from norma.eval import percentile as norma_percentile
+
+    return round(norma_percentile(values, percentile * 100.0), 2)
 
 
 def main() -> None:
@@ -53,8 +52,9 @@ def main() -> None:
     report = run(args.fixture, embedder_kind=args.embedder_kind, device=args.device, limit=args.limit)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(rendered + "\n", encoding="utf-8")
+        from norma.blobs import atomic_write_text
+
+        atomic_write_text(args.output, rendered + "\n")
     print(rendered)
 
 

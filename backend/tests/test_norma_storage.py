@@ -39,3 +39,20 @@ def test_open_norma_backend_and_numpy_vector_store(tmp_path) -> None:
         vec.activate_generation(gen.generation_id)
         hits = vec.search((0.9, 0.1, 0.0), model_id="clip-test", limit=2)
         assert [h.record_id for h in hits] == ["img-1", "img-2"]
+
+
+def test_eval_percentile_and_queue_settings_atomic_write(tmp_path, monkeypatch) -> None:
+    import json
+
+    from backend.app.evaluation.runner import _percentile
+    from backend.app.workers import queue_controller as qc
+
+    assert _percentile([], 0.95) == 0.0
+    assert _percentile([10.0, 20.0, 30.0, 40.0], 0.50) == 25.0
+
+    target = tmp_path / "queue_settings.json"
+    monkeypatch.setattr(qc, "SETTINGS_PATH", target)
+    settings = qc.QueueSettings(max_concurrency=2, worker_mode="smoke")
+    qc.save_queue_settings(settings)
+    assert json.loads(target.read_text(encoding="utf-8"))["max_concurrency"] == 2
+    assert qc.load_queue_settings().max_concurrency == 2

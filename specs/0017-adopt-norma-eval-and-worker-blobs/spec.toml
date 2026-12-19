@@ -1,0 +1,5 @@
+id = "0017-adopt-norma-eval-and-worker-blobs"
+title = "Adopt norma evaluation percentiles and worker atomic/hash primitives"
+status = "implemented"
+components = ["backend"]
+requirements = ["NORMA-W1", "NORMA-W2", "NORMA-W3"]

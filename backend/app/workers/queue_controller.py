@@ -2,16 +2,15 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import signal
-import tempfile
+import subprocess
 import threading
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
+from norma.blobs import atomic_write_text
 from sqlalchemy import func, select
 
 from backend.app.core.config import (
@@ -302,18 +301,10 @@ def load_queue_settings() -> QueueSettings:
 
 
 def save_queue_settings(settings: QueueSettings) -> None:
-    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=SETTINGS_PATH.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            json.dump(asdict(settings), stream, ensure_ascii=False, indent=2)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, SETTINGS_PATH)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    atomic_write_text(
+        SETTINGS_PATH,
+        json.dumps(asdict(settings), ensure_ascii=False, indent=2),
+    )
 
 
 def read_gpu_status() -> dict[str, Any]:
