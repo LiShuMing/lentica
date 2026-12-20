@@ -128,6 +128,7 @@ def test_imports_and_help_do_not_initialize_product_state(tmp_path):
         capture_output=True,
         text=True,
         timeout=20,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     result = subprocess.run(
@@ -136,6 +137,7 @@ def test_imports_and_help_do_not_initialize_product_state(tmp_path):
         capture_output=True,
         text=True,
         timeout=20,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert not (tmp_path / "untouched").exists()

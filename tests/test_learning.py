@@ -3,7 +3,9 @@ import numpy as np
 from conftest import load_module
 
 
-mlp = load_module("learning_mlp_test", "learning/gpu-llm/experiments/chapter01/two_layer_mlp_numpy.py")
+mlp = load_module(
+    "learning_mlp_test", "learning/gpu-llm/experiments/chapter01/two_layer_mlp_numpy.py"
+)
 
 
 def test_numpy_backprop_matches_finite_difference():

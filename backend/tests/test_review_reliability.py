@@ -243,3 +243,105 @@ def test_queue_settings_replacement_failure_preserves_existing_file(tmp_path, mo
     assert path.read_text() == original
     assert list(tmp_path.iterdir()) == [path]
     assert queue_controller.load_queue_settings().enabled is False
+
+
+def test_clip_embed_image_closes_image_handle(tmp_path):
+    from contextlib import nullcontext
+
+    from backend.app.models.local_clip import ClipEmbedder
+
+    image_path = tmp_path / "sample.jpg"
+    image_path.write_bytes(b"placeholder")
+    closed = []
+
+    class FakeImageHandle:
+        def __init__(self, fail_convert: bool = False) -> None:
+            self._fail_convert = fail_convert
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            closed.append(True)
+            return False
+
+        def convert(self, mode: str):
+            if self._fail_convert:
+                raise ValueError("corrupt image")
+            return f"converted:{mode}"
+
+    class FakeTensor:
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def float(self):
+            return self
+
+        def tolist(self):
+            return [0.25, 0.75]
+
+    class FakeInputs(dict):
+        def to(self, device: str):
+            return self
+
+    embedder = object.__new__(ClipEmbedder)
+    embedder.device = "cpu"
+    embedder.torch = SimpleNamespace(inference_mode=lambda: nullcontext())
+    embedder.processor = lambda images, return_tensors: FakeInputs(images=images)
+    embedder.model = SimpleNamespace(get_image_features=lambda **kwargs: [FakeTensor()])
+    embedder.Image = SimpleNamespace(open=lambda path: FakeImageHandle())
+
+    assert embedder.embed_image(image_path) == [0.25, 0.75]
+    assert len(closed) == 1
+
+    embedder.Image = SimpleNamespace(open=lambda path: FakeImageHandle(fail_convert=True))
+    with pytest.raises(ValueError, match="corrupt image"):
+        embedder.embed_image(image_path)
+    assert len(closed) == 2
+
+
+def test_queue_controller_stop_and_reconcile_tolerate_exited_worker_race(monkeypatch):
+    class FakeWorker:
+        def __init__(self, pid: int, *, vanish_on_signal: bool = False) -> None:
+            self.pid = pid
+            self.vanish_on_signal = vanish_on_signal
+            self.signals: list[int] = []
+            self.waited = False
+
+        def poll(self):
+            return None
+
+        def send_signal(self, sig: int) -> None:
+            if self.vanish_on_signal:
+                raise ProcessLookupError("worker already exited")
+            self.signals.append(sig)
+
+        def wait(self, timeout: float | None = None) -> int:
+            self.waited = True
+            return 0
+
+        def kill(self) -> None:
+            raise AssertionError("kill should not be called when wait succeeds")
+
+    # 1. _reconcile_workers tolerates ProcessLookupError and continues signaling remaining workers.
+    vanished = FakeWorker(101, vanish_on_signal=True)
+    alive = FakeWorker(102)
+    controller = queue_controller.QueueController()
+    controller._workers = [vanished, alive]
+    monkeypatch.setattr(queue_controller, "read_gpu_status", lambda: {"available": False})
+    controller._reconcile_workers(queue_controller.QueueSettings(enabled=False, max_concurrency=0))
+    assert vanished.pid not in controller._draining
+    assert alive.pid in controller._draining
+    assert alive.signals == [queue_controller.signal.SIGUSR1]
+
+    # 2. stop() tolerates ProcessLookupError and still signals & waits on remaining workers.
+    vanished_stop = FakeWorker(201, vanish_on_signal=True)
+    alive_stop = FakeWorker(202)
+    controller_stop = queue_controller.QueueController()
+    controller_stop._workers = [vanished_stop, alive_stop]
+    controller_stop.stop()
+    assert alive_stop.signals == [queue_controller.signal.SIGUSR1]
+    assert alive_stop.waited is True

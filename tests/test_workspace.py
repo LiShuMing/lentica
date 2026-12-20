@@ -29,7 +29,13 @@ def test_guard_rejects_executed_notebook_and_runtime_artifact(tmp_path):
     root = fixture_workspace(tmp_path)
     path = root / "learning/gpu-llm/test.ipynb"
     path.write_text(
-        json.dumps({"cells": [{"cell_type": "code", "execution_count": 1, "outputs": [{"text": "private"}]}]})
+        json.dumps(
+            {
+                "cells": [
+                    {"cell_type": "code", "execution_count": 1, "outputs": [{"text": "private"}]}
+                ]
+            }
+        )
     )
     errors = check(root, ["learning/gpu-llm/test.ipynb", "apps/media-workflow/data/job.json"])
     assert any("notebook" in error for error in errors)
@@ -46,7 +52,9 @@ def test_guard_accepts_clean_sources_and_rejects_missing_owner_rules(tmp_path):
 def test_behavior_change_requires_numbered_spec():
     assert check_change_spec(["backend/app/main.py"])
     assert check_change_spec(["backend/app/main.py", "specs/template/README.md"])
-    assert check_change_spec(["backend/app/main.py", "specs/0001-agentic-workspace/verification.md"])
+    assert check_change_spec(
+        ["backend/app/main.py", "specs/0001-agentic-workspace/verification.md"]
+    )
     assert (
         check_change_spec(
             [

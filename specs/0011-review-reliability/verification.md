@@ -24,3 +24,19 @@ No real model inference/download, GPU benchmark, vLLM startup, face biometric
 evaluation, cloud/GUI action, browser E2E, personal-library scan, runtime
 settings change, service restart, or push was performed. Open follow-ups
 REL-4 through REL-8 remain tracked in `docs/roadmap/reliability.md`.
+
+## Follow-up Verification (`QUEUE-2`, 2026-12-21)
+
+Baseline: `origin/main` `fd7211e`; Python 3.12.16, Ruff 0.17.8, `norma==0.3.0`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| QUEUE-2 | `python -m pytest -q backend/tests/test_review_reliability.py` | Passed (including `ClipEmbedder.embed_image` handle closure and `QueueController` `ProcessLookupError` resilience) |
+| Full pytest | `python -m pytest -q --disable-warnings` | 388 passed, 16 skipped |
+| Workspace & spec gate | `python scripts/check_workspace.py --base origin/main` | Passed |
+| Ruff lint | `ruff check backend scripts tests apps examples services labs learning` | Passed |
+| Ruff format | `ruff format --check scripts tests apps examples services labs learning` | Passed (64 files already formatted) |
+| vLLM plan | `python services/vllm/scripts/service.py plan` | Passed |
+| Diff hygiene | `git diff --check` | Passed |
+
+Checks not run: real GPU/vLLM model downloads or inference, face biometric evaluation, and live cloud/GUI execution.

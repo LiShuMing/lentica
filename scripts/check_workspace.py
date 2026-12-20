@@ -28,7 +28,18 @@ RUNTIME_PARTS = {
     "dist",
     "build",
 }
-RUNTIME_SUFFIXES = {".pyc", ".db", ".log", ".onnx", ".safetensors", ".pt", ".pth", ".mp4", ".exe", ".swp"}
+RUNTIME_SUFFIXES = {
+    ".pyc",
+    ".db",
+    ".log",
+    ".onnx",
+    ".safetensors",
+    ".pt",
+    ".pth",
+    ".mp4",
+    ".exe",
+    ".swp",
+}
 
 
 def git_paths(root: Path) -> list[str]:
@@ -51,7 +62,11 @@ def check(root: Path, paths: list[str]) -> list[str]:
             errors.append("workspace.toml: duplicate component IDs")
         for component in components:
             name, relative = component["id"], Path(component["path"])
-            if not re.fullmatch(r"[a-z][a-z0-9-]*", name) or relative.is_absolute() or ".." in relative.parts:
+            if (
+                not re.fullmatch(r"[a-z][a-z0-9-]*", name)
+                or relative.is_absolute()
+                or ".." in relative.parts
+            ):
                 errors.append(f"Invalid component ID/path: {name}")
                 continue
             location = root / relative
@@ -62,7 +77,11 @@ def check(root: Path, paths: list[str]) -> list[str]:
                 errors.append(f"{name}: missing linked specification")
         for metadata in (root / "specs").glob("[0-9]*/spec.toml"):
             spec = tomllib.loads(metadata.read_text())
-            if spec.get("id") != metadata.parent.name or spec.get("status") not in {"draft", "active", "implemented"}:
+            if spec.get("id") != metadata.parent.name or spec.get("status") not in {
+                "draft",
+                "active",
+                "implemented",
+            }:
                 errors.append(f"{metadata.relative_to(root)}: invalid ID or status")
             if not spec.get("components") or not set(spec["components"]) <= set(ids):
                 errors.append(f"{metadata.relative_to(root)}: unknown or absent components")
@@ -92,13 +111,25 @@ def check(root: Path, paths: list[str]) -> list[str]:
             try:
                 notebook = json.loads(path.read_text())
                 if any(
-                    cell.get("outputs") or cell.get("execution_count") is not None or cell.get("attachments")
+                    cell.get("outputs")
+                    or cell.get("execution_count") is not None
+                    or cell.get("attachments")
                     for cell in notebook.get("cells", [])
                 ):
                     errors.append(f"{name}: clear notebook outputs/counts/attachments")
             except ValueError:
                 errors.append(f"{name}: invalid notebook JSON")
-        if path.suffix in {".py", ".sh", ".ps1", ".toml", ".md", ".json", ".ipynb", ".yml", ".yaml"}:
+        if path.suffix in {
+            ".py",
+            ".sh",
+            ".ps1",
+            ".toml",
+            ".md",
+            ".json",
+            ".ipynb",
+            ".yml",
+            ".yaml",
+        }:
             text = path.read_text(encoding="utf-8", errors="replace")
             if re.search(r"/home/" + r"lism(?:/|\\\\)", text):
                 errors.append(f"{name}: developer-specific home path")
@@ -133,7 +164,9 @@ def check_change_spec(paths: list[str]) -> list[str]:
         or name in {"pyproject.toml", "workspace.toml"}
         for name in paths
     )
-    directories = {str(Path(name).parent) for name in paths if re.match(r"specs/\d{4}-[^/]+/", name)}
+    directories = {
+        str(Path(name).parent) for name in paths if re.match(r"specs/\d{4}-[^/]+/", name)
+    }
     changed = set(paths)
     spec_changed = any(
         f"{directory}/verification.md" in changed
@@ -154,7 +187,9 @@ def main() -> int:
     paths = git_paths(ROOT)
     errors = check(ROOT, paths)
     if args.base and set(args.base) != {"0"}:
-        changed = subprocess.check_output(["git", "diff", "--name-only", args.base], cwd=ROOT, text=True).splitlines()
+        changed = subprocess.check_output(
+            ["git", "diff", "--name-only", args.base], cwd=ROOT, text=True
+        ).splitlines()
         untracked = subprocess.check_output(
             ["git", "ls-files", "--others", "--exclude-standard"], cwd=ROOT, text=True
         ).splitlines()

@@ -175,7 +175,7 @@ def scale(directory: Path, sizes: list[int], *, dimensions: int = 384, queries: 
                         f"synthetic-control-{index % 10}",
                         limit=10,
                         asset_types=["photo"],
-                        embedders=lambda: (encoder, encoder),
+                        embedders=lambda enc=encoder: (enc, enc),
                     )
                 times.append(time.perf_counter() - started)
                 rows.append(

@@ -144,7 +144,9 @@ def run_case(args: argparse.Namespace, image_url: str, concurrency: int) -> dict
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base-url", default=os.environ.get("LENTICA_VISION_ENDPOINT", "http://127.0.0.1:8100"))
+    parser.add_argument(
+        "--base-url", default=os.environ.get("LENTICA_VISION_ENDPOINT", "http://127.0.0.1:8100")
+    )
     parser.add_argument("--model", default="qwen-vl-photo-context")
     parser.add_argument("--image", type=Path)
     parser.add_argument("--synthetic-size", type=int, default=1024)

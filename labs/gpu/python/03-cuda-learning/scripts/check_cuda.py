@@ -42,6 +42,7 @@ def check_cuda() -> dict[str, Any]:
                     text=True,
                     errors="replace",
                     timeout=20,
+                    check=False,
                 )
                 report[command].update(
                     exit_code=result.returncode,
@@ -103,7 +104,8 @@ def check_cuda() -> dict[str, Any]:
     except Exception as exc:
         report.setdefault("cupy", {})["error"] = f"{type(exc).__name__}: {exc}"
     report["gpu_verified"] = bool(
-        report.get("pytorch", {}).get("gpu_test_passed") and report.get("cupy", {}).get("gpu_test_passed")
+        report.get("pytorch", {}).get("gpu_test_passed")
+        and report.get("cupy", {}).get("gpu_test_passed")
     )
     report["environment_ready"] = bool(
         all(report[name] for name in ("numpy", "pandas", "torch", "cupy-cuda13x", "jupyterlab"))

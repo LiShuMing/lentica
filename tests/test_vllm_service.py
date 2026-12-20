@@ -22,7 +22,11 @@ def test_external_environment_and_model_path_are_configurable(monkeypatch, tmp_p
     monkeypatch.setenv("LENTICA_VLLM_EXECUTABLE", "/selected/env/bin/vllm")
     monkeypatch.setenv("LENTICA_QWEN_MODEL", str(tmp_path / "model"))
     config = service.load_config(service.DEFAULT_CONFIG)
-    assert service.command(config)[:3] == ["/selected/env/bin/vllm", "serve", str(tmp_path / "model")]
+    assert service.command(config)[:3] == [
+        "/selected/env/bin/vllm",
+        "serve",
+        str(tmp_path / "model"),
+    ]
 
 
 def test_remote_binding_is_rejected(monkeypatch):
@@ -34,7 +38,9 @@ def test_remote_binding_is_rejected(monkeypatch):
 def test_missing_weights_fail_before_start(monkeypatch):
     config = service.load_config(service.DEFAULT_CONFIG)
     config["model_path"] = "/nonexistent/lentica-test-model"
-    monkeypatch.setattr(service.subprocess, "Popen", lambda *a, **k: pytest.fail("Must not start a process"))
+    monkeypatch.setattr(
+        service.subprocess, "Popen", lambda *a, **k: pytest.fail("Must not start a process")
+    )
     with pytest.raises(ValueError, match="Provision"):
         service.start(config)
 

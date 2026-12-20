@@ -34,6 +34,12 @@ or claim model accuracy.
   memory. Settings are written atomically (closed before `os.replace`); invalid
   persisted settings fail explicitly with `ValueError` instead of silently
   enabling default queue processing.
+- QUEUE-2: Worker shutdown and scale-down tolerate `ProcessLookupError` when a
+  worker exits between `poll()` and `send_signal()` / `kill()`, without aborting
+  signal delivery to remaining workers; `ClipEmbedder.embed_image` closes opened
+  image handles deterministically via a context manager; governed workspace
+  files conform to the repository Ruff formatting (`line-length = 100`) and
+  explicit `subprocess.run(..., check=False)` hygiene.
 - GOV-2: Executable `.ipynb` notebook changes under governed directories
   require a numbered spec and verification update in `scripts/check_workspace.py`.
 - GUIDE-1: Publish accurate local operations guidance, review findings, and
@@ -60,7 +66,9 @@ CPU tests in `backend/tests/test_review_reliability.py` and
 
 - explicit `index_faces` failure on unavailable face runtime and detector errors;
 - `max_concurrency <= 0` guard, malformed/typed/out-of-range `queue_settings.json`
-  rejection, and atomic replacement failure preservation;
+  rejection, atomic replacement failure preservation, and `ProcessLookupError`
+  resilience during `QueueController.stop()` and `_reconcile_workers()`;
+- `ClipEmbedder.embed_image` context-manager handle closure on success and error;
 - notebook spec-change enforcement in `check_change_spec`;
 - regression coverage for `ScanCursor` bounded document scans, unavailable
   roots, oversized existing documents, parser errors, pre-limit person/year

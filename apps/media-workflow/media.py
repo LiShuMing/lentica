@@ -23,7 +23,13 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parent
 ORIGIN = "https://token-plan.cn-beijing.maas.aliyuncs.com"
 CATALOG: dict[str, list[str]] = {
-    "image": ["wan2.7-image", "wan2.7-image-pro", "qwen-image-3.0-pro", "qwen-image-2.0", "qwen-image-2.0-pro"],
+    "image": [
+        "wan2.7-image",
+        "wan2.7-image-pro",
+        "qwen-image-3.0-pro",
+        "qwen-image-2.0",
+        "qwen-image-2.0-pro",
+    ],
     "t2v": ["happyhorse-1.1-t2v"],
     "i2v": ["happyhorse-1.1-i2v"],
     "r2v": ["happyhorse-1.1-r2v"],
@@ -56,7 +62,12 @@ class Settings:
     @classmethod
     def load(cls, env_file: Path | None = None) -> Settings:
         # Parse, never source a shell file. Only this file supplies credentials.
-        config = env_file or Path(os.environ.get("LENTICA_MEDIA_ENV_FILE", str(Path.home() / ".env"))).expanduser()
+        config = (
+            env_file
+            or Path(
+                os.environ.get("LENTICA_MEDIA_ENV_FILE", str(Path.home() / ".env"))
+            ).expanduser()
+        )
         values = dotenv_values(config, interpolate=False)
         key = values.get("LLM_API_KEY") or ""
         base = (values.get("LLM_BASE_URL") or "").rstrip("/")
@@ -85,7 +96,9 @@ class BailianCLI:
         self.settings = settings
         self.root = root
         self.entry = Path(
-            os.environ.get("LENTICA_MEDIA_CLI", str(root / ".tools/node_modules/bailian-cli/dist/bailian.mjs"))
+            os.environ.get(
+                "LENTICA_MEDIA_CLI", str(root / ".tools/node_modules/bailian-cli/dist/bailian.mjs")
+            )
         )
         # Prefer an existing modern runtime without changing the user's PATH.
         candidates = sorted((Path.home() / ".nvm/versions/node").glob("v24.*/bin/node"))
@@ -143,7 +156,9 @@ class BailianCLI:
             result = None
         if completed.returncode or not isinstance(result, dict):
             detail = json.dumps(result) if result else completed.stderr[-1800:]
-            raise WorkflowError(self.settings.redact(f"CLI failed ({completed.returncode}): {detail}"))
+            raise WorkflowError(
+                self.settings.redact(f"CLI failed ({completed.returncode}): {detail}")
+            )
         if result.get("error"):
             raise WorkflowError(self.settings.redact(json.dumps(result["error"])))
         return result
@@ -184,7 +199,13 @@ class Jobs:
         write_json(self.path(job["id"]), job)
 
     def submit(
-        self, kind: str, model: str, args: list[str], prompt: str, parameters: dict[str, Any], execute: bool
+        self,
+        kind: str,
+        model: str,
+        args: list[str],
+        prompt: str,
+        parameters: dict[str, Any],
+        execute: bool,
     ) -> dict[str, Any]:
         if not execute:
             return {
@@ -246,9 +267,13 @@ class Jobs:
             destination = self.path(job_id).parent / "video.mp4"
             temporary = destination.with_suffix(".partial.mp4")
             try:
-                self.runner.run(["video", "download", "--task-id", job["task_id"], "--out", str(temporary)])
+                self.runner.run(
+                    ["video", "download", "--task-id", job["task_id"], "--out", str(temporary)]
+                )
                 if not asset_ok(temporary, True):
-                    raise WorkflowError("Downloaded file is not an MP4; retry status, not generation.")
+                    raise WorkflowError(
+                        "Downloaded file is not an MP4; retry status, not generation."
+                    )
                 temporary.replace(destination)
                 job.update(state="DOWNLOADED", files=[str(destination)])
                 job.pop("download_error", None)
@@ -263,11 +288,20 @@ class Jobs:
         deadline = time.monotonic() + seconds
         while True:
             result = self.status(job_id)
-            if result["state"] in {"DOWNLOADED", "FAILED", "CANCELED", "UNKNOWN", "SUBMISSION_ERROR_OR_UNKNOWN"}:
+            if result["state"] in {
+                "DOWNLOADED",
+                "FAILED",
+                "CANCELED",
+                "UNKNOWN",
+                "SUBMISSION_ERROR_OR_UNKNOWN",
+            }:
                 return result
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return {**result, "note": "Wait budget reached. Resume with status/wait; no new generation."}
+                return {
+                    **result,
+                    "note": "Wait budget reached. Resume with status/wait; no new generation.",
+                }
             print(f"{job_id}: {result['state']}", file=sys.stderr)
             time.sleep(min(interval, remaining))
 
@@ -286,20 +320,30 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("doctor", help="Local configuration check; no model calls")
     commands.add_parser("models", help="Documented candidates, not verified account entitlements")
     commands.add_parser("jobs", help="List local jobs")
-    commands.add_parser("agent", help="Start interactive Qwen Code using LLM_* and existing Node 24")
+    commands.add_parser(
+        "agent", help="Start interactive Qwen Code using LLM_* and existing Node 24"
+    )
     for name in ("image", "video"):
         command = commands.add_parser(name)
         command.add_argument("--prompt", required=True)
         command.add_argument("--model")
-        command.add_argument("--execute", action="store_true", help="Submit ONE quota-consuming request")
+        command.add_argument(
+            "--execute", action="store_true", help="Submit ONE quota-consuming request"
+        )
         if name == "image":
             command.add_argument("--size", default="1024*1024")
         else:
             source = command.add_mutually_exclusive_group()
-            source.add_argument("--image", help="Local image or HTTPS image URL; uploaded to provider")
-            source.add_argument("--image-job", help="Use a completed local image job as first frame")
+            source.add_argument(
+                "--image", help="Local image or HTTPS image URL; uploaded to provider"
+            )
+            source.add_argument(
+                "--image-job", help="Use a completed local image job as first frame"
+            )
             command.add_argument(
-                "--reference", action="store_true", help="Use reference-to-video instead of first frame"
+                "--reference",
+                action="store_true",
+                help="Use reference-to-video instead of first frame",
             )
             command.add_argument("--duration", type=int, choices=range(3, 16), default=5)
             command.add_argument("--resolution", choices=["480P", "720P", "1080P"], default="720P")
@@ -373,13 +417,24 @@ def main() -> int:
                 ]
             )
         elif args.command in ("status", "wait"):
-            value = jobs.status(args.job) if args.command == "status" else jobs.wait(args.job, args.seconds)
+            value = (
+                jobs.status(args.job)
+                if args.command == "status"
+                else jobs.wait(args.job, args.seconds)
+            )
             emit(value)
-            return 1 if value["state"] in {"FAILED", "CANCELED", "UNKNOWN", "SUBMISSION_ERROR_OR_UNKNOWN"} else 0
+            return (
+                1
+                if value["state"]
+                in {"FAILED", "CANCELED", "UNKNOWN", "SUBMISSION_ERROR_OR_UNKNOWN"}
+                else 0
+            )
         else:
             max_prompt = 6000 if args.command == "image" else 2500
             if not args.prompt.strip() or len(args.prompt) > max_prompt:
-                raise WorkflowError(f"Provide a nonempty prompt of at most {max_prompt} characters.")
+                raise WorkflowError(
+                    f"Provide a nonempty prompt of at most {max_prompt} characters."
+                )
             kind = "image"
             image = None
             if args.command == "video":
@@ -387,7 +442,9 @@ def main() -> int:
                 if args.image_job:
                     previous = jobs.read(args.image_job)
                     if previous.get("kind") != "image" or previous.get("state") != "DOWNLOADED":
-                        raise WorkflowError("--image-job requires a successfully downloaded image job.")
+                        raise WorkflowError(
+                            "--image-job requires a successfully downloaded image job."
+                        )
                     # Local file avoids dependence on an expired, signed image URL.
                     image = previous["files"][0]
                 if image:
@@ -396,7 +453,9 @@ def main() -> int:
                         if not url.hostname or url.username or url.password or url.fragment:
                             raise WorkflowError("Invalid HTTPS source image URL.")
                     elif not Path(image).expanduser().is_file():
-                        raise WorkflowError("Source image must be an existing local file or HTTPS URL.")
+                        raise WorkflowError(
+                            "Source image must be an existing local file or HTTPS URL."
+                        )
                     else:
                         image = str(Path(image).expanduser().resolve())
                     kind = "r2v" if args.reference else "i2v"
@@ -431,7 +490,12 @@ def main() -> int:
                 ]
             else:
                 ratio = None if kind == "i2v" else args.ratio or "16:9"
-                parameters = {"duration": args.duration, "resolution": args.resolution, "ratio": ratio, "image": image}
+                parameters = {
+                    "duration": args.duration,
+                    "resolution": args.resolution,
+                    "ratio": ratio,
+                    "image": image,
+                }
                 cli_args = [
                     "video",
                     "ref" if kind == "r2v" else "generate",
@@ -453,7 +517,12 @@ def main() -> int:
                     cli_args += ["--image", image]
             emit(
                 jobs.submit(
-                    "image" if kind == "image" else "video", model, cli_args, args.prompt, parameters, args.execute
+                    "image" if kind == "image" else "video",
+                    model,
+                    cli_args,
+                    args.prompt,
+                    parameters,
+                    args.execute,
                 )
             )
         return 0
@@ -461,7 +530,12 @@ def main() -> int:
         emit({"error": str(error)})
         return 1
     except KeyboardInterrupt:
-        emit({"interrupted": True, "note": "Resume a known task with status/wait. Never blindly resubmit."})
+        emit(
+            {
+                "interrupted": True,
+                "note": "Resume a known task with status/wait. Never blindly resubmit.",
+            }
+        )
         return 130
 
 

@@ -68,7 +68,12 @@ def test_dry_run_does_not_call_or_create_job(tmp_path: Path) -> None:
 
 def test_video_checkpoint_and_resume_never_resubmits(tmp_path: Path) -> None:
     runner = FakeRunner(
-        [{"task_id": "remote-task-1"}, {"task_status": "RUNNING"}, {"task_status": "SUCCEEDED"}, {"saved": "ignored"}]
+        [
+            {"task_id": "remote-task-1"},
+            {"task_status": "RUNNING"},
+            {"task_status": "SUCCEEDED"},
+            {"saved": "ignored"},
+        ]
     )
     jobs = Jobs(runner, tmp_path)
     submitted = jobs.submit("video", "model", ["video", "generate", "--async"], "prompt", {}, True)
@@ -183,8 +188,12 @@ def test_bad_download_is_not_completed(tmp_path: Path) -> None:
     assert not asset_ok(path, False)
 
 
-@pytest.mark.parametrize("reference,expected", [(False, "happyhorse-1.1-i2v"), (True, "happyhorse-1.1-r2v")])
-def test_image_video_dispatch_and_aspect_ratio(tmp_path: Path, reference: bool, expected: str) -> None:
+@pytest.mark.parametrize(
+    "reference,expected", [(False, "happyhorse-1.1-i2v"), (True, "happyhorse-1.1-r2v")]
+)
+def test_image_video_dispatch_and_aspect_ratio(
+    tmp_path: Path, reference: bool, expected: str
+) -> None:
     image = tmp_path / "image.png"
     image.write_bytes(PNG)
     argv = ["media", "video", "--image", str(image), "--prompt", "Slow motion"]
@@ -206,7 +215,17 @@ def test_image_video_dispatch_and_aspect_ratio(tmp_path: Path, reference: bool, 
 def test_i2v_explicit_ratio_rejected_before_submission(tmp_path: Path) -> None:
     image = tmp_path / "image.png"
     image.write_bytes(PNG)
-    argv = ["media", "video", "--image", str(image), "--prompt", "Slow motion", "--ratio", "16:9", "--execute"]
+    argv = [
+        "media",
+        "video",
+        "--image",
+        str(image),
+        "--prompt",
+        "Slow motion",
+        "--ratio",
+        "16:9",
+        "--execute",
+    ]
     with (
         patch("media.sys.argv", argv),
         patch("media.Settings.load", return_value=Settings(key="dummy")),

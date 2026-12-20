@@ -81,7 +81,8 @@ class ClipEmbedder(Embedder):
 
     def embed_image(self, image_path: Path, caption: str | None = None) -> list[float]:
         del caption
-        image = self.Image.open(image_path).convert("RGB")
+        with self.Image.open(image_path) as raw:
+            image = raw.convert("RGB")
         inputs = self.processor(images=[image], return_tensors="pt").to(self.device)
         with self.torch.inference_mode():
             features = self.model.get_image_features(**inputs)

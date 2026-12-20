@@ -316,7 +316,9 @@ def run_train(args: argparse.Namespace) -> None:
         train_loss, train_accuracy = train_one_epoch(
             model, loaders.train, criterion, optimizer, scaler, device, use_amp
         )
-        validation_loss, validation_accuracy = evaluate(model, loaders.validation, criterion, device, use_amp)
+        validation_loss, validation_accuracy = evaluate(
+            model, loaders.validation, criterion, device, use_amp
+        )
         synchronize(device)
         elapsed = time.perf_counter() - start
 
@@ -353,7 +355,9 @@ def run_train(args: argparse.Namespace) -> None:
         )
 
     if not best_path.is_file():
-        raise RuntimeError("no best checkpoint exists; set --epochs above the resumed checkpoint epoch")
+        raise RuntimeError(
+            "no best checkpoint exists; set --epochs above the resumed checkpoint epoch"
+        )
     best_state = load_checkpoint(best_path, device)
     model.load_state_dict(best_state["model_state_dict"])
     test_loss, test_accuracy = evaluate(model, loaders.test, criterion, device, use_amp)
@@ -371,7 +375,9 @@ def run_train(args: argparse.Namespace) -> None:
 
     metrics_path = output_dir / "metrics.json"
     metrics_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"final best_epoch={summary['best_epoch']} test_loss={test_loss:.4f} test_acc={test_accuracy:.3f}")
+    print(
+        f"final best_epoch={summary['best_epoch']} test_loss={test_loss:.4f} test_acc={test_accuracy:.3f}"
+    )
     print(f"checkpoints={output_dir}")
 
 

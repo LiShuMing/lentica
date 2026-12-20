@@ -40,7 +40,8 @@ def load_config(path: Path) -> dict:
     if "LENTICA_VLLM_PORT" in os.environ:
         config["port"] = int(os.environ["LENTICA_VLLM_PORT"])
     if not all(
-        isinstance(config[key], str) and config[key] for key in ("host", "model_path", "served_model_name", "dtype")
+        isinstance(config[key], str) and config[key]
+        for key in ("host", "model_path", "served_model_name", "dtype")
     ):
         raise ValueError("Host, model path, served name, and dtype must be nonempty strings")
     if config["host"] != "localhost" and not ipaddress.ip_address(config["host"]).is_loopback:
@@ -50,7 +51,10 @@ def load_config(path: Path) -> dict:
     for key in ("max_model_len", "max_num_seqs", "max_num_batched_tokens", "max_pixels"):
         if type(config[key]) is not int or config[key] <= 0:
             raise ValueError(f"{key} must be a positive integer")
-    if type(config["gpu_memory_utilization"]) not in (int, float) or not 0 < config["gpu_memory_utilization"] < 1:
+    if (
+        type(config["gpu_memory_utilization"]) not in (int, float)
+        or not 0 < config["gpu_memory_utilization"] < 1
+    ):
         raise ValueError("GPU memory utilization must be between 0 and 1")
     if not isinstance(config.get("environment", {}), dict) or any(
         not isinstance(value, str) for value in config.get("environment", {}).values()
@@ -102,7 +106,9 @@ def start(config: dict) -> int:
     log_dir.mkdir(parents=True, exist_ok=True)
     env = os.environ | config.get("environment", {})
     if env.get("LENTICA_VLLM_LIBRARY_PATH"):
-        env["LD_LIBRARY_PATH"] = env["LENTICA_VLLM_LIBRARY_PATH"] + os.pathsep + env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = (
+            env["LENTICA_VLLM_LIBRARY_PATH"] + os.pathsep + env.get("LD_LIBRARY_PATH", "")
+        )
     with (log_dir / "qwen-vl.log").open("a", encoding="utf-8") as log:
         with subprocess.Popen(
             command(config), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
@@ -130,7 +136,12 @@ def main(argv=None) -> int:
     try:
         config = load_config(args.config)
         if args.action == "plan":
-            print(json.dumps({"argv": command(config), "environment": config.get("environment", {})}, indent=2))
+            print(
+                json.dumps(
+                    {"argv": command(config), "environment": config.get("environment", {})},
+                    indent=2,
+                )
+            )
         elif args.action == "start":
             return start(config)
         elif args.action == "health":

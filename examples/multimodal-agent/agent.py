@@ -22,9 +22,15 @@ def validate_action(action: dict) -> dict:
     if not isinstance(action, dict):
         raise ValueError("Action must be an object")
     kind, params = action.get("action"), action.get("params", {})
-    if kind not in {"click", "double_click", "type", "scroll", "hotkey", "wait", "done"} or not isinstance(
-        params, dict
-    ):
+    if kind not in {
+        "click",
+        "double_click",
+        "type",
+        "scroll",
+        "hotkey",
+        "wait",
+        "done",
+    } or not isinstance(params, dict):
         raise ValueError("Unknown action or invalid params")
     if kind in {"click", "double_click", "scroll"}:
         if any(type(params.get(key)) is not int or params[key] < 0 for key in ("x", "y")):
@@ -44,7 +50,8 @@ def validate_action(action: dict) -> dict:
     ):
         raise ValueError("Hotkey requires 1-4 key names")
     if kind == "wait" and (
-        type(params.get("seconds", 1)) not in (int, float) or not 0 <= params.get("seconds", 1) <= 10
+        type(params.get("seconds", 1)) not in (int, float)
+        or not 0 <= params.get("seconds", 1) <= 10
     ):
         raise ValueError("Wait must be between 0 and 10 seconds")
     return {"action": kind, "params": params}
@@ -62,7 +69,9 @@ def get_action(screenshot: bytes, task: str, history: list[dict], client, model:
             *history,
             {
                 "role": "user",
-                "content": [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}],
+                "content": [
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}
+                ],
             },
         ],
     )
@@ -104,7 +113,9 @@ def main(argv=None) -> int:
     parser.add_argument("--env-file")
     parser.add_argument("--max-steps", type=int, choices=range(1, 21), default=20)
     parser.add_argument(
-        "--execute", action="store_true", help="Allow screenshots/model calls and confirmed GUI actions"
+        "--execute",
+        action="store_true",
+        help="Allow screenshots/model calls and confirmed GUI actions",
     )
     args = parser.parse_args(argv)
     if not args.execute:
@@ -120,7 +131,12 @@ def main(argv=None) -> int:
         if input("Execute this GUI action? [y/N] ").strip().lower() != "y":
             return 0
         result = execute_action(action, approved=True)
-        history.extend([{"role": "assistant", "content": json.dumps(action)}, {"role": "user", "content": result}])
+        history.extend(
+            [
+                {"role": "assistant", "content": json.dumps(action)},
+                {"role": "user", "content": result},
+            ]
+        )
     return 0
 
 

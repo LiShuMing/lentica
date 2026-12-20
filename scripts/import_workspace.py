@@ -38,7 +38,22 @@ EXCLUDED = {
     "dist",
     "build",
 }
-SUFFIXES = {".py", ".sh", ".ps1", ".md", ".toml", ".cu", ".cpp", ".c", ".h", ".hpp", ".rs", ".wgsl", ".txt", ".ipynb"}
+SUFFIXES = {
+    ".py",
+    ".sh",
+    ".ps1",
+    ".md",
+    ".toml",
+    ".cu",
+    ".cpp",
+    ".c",
+    ".h",
+    ".hpp",
+    ".rs",
+    ".wgsl",
+    ".txt",
+    ".ipynb",
+}
 EXCLUDED_FILES = {"CHNAGES_LOG.md", "TASKS.md", "tags", "requirements-lock.txt", "GUIDE.md"}
 
 
@@ -78,9 +93,13 @@ def import_sources(source_root: Path, target: Path, execute: bool = False) -> li
             dirs[:] = [
                 name
                 for name in dirs
-                if name not in EXCLUDED and not name.startswith(".") and not (Path(directory) / name).is_symlink()
+                if name not in EXCLUDED
+                and not name.startswith(".")
+                and not (Path(directory) / name).is_symlink()
             ]
-            paths.extend(Path(directory) / name for name in files if selected(Path(directory) / name, source))
+            paths.extend(
+                Path(directory) / name for name in files if selected(Path(directory) / name, source)
+            )
         paths.sort()
         for path in paths:
             relative = path.relative_to(source)
@@ -97,7 +116,9 @@ def import_sources(source_root: Path, target: Path, execute: bool = False) -> li
             if not execute:
                 continue
             if output.exists():
-                raise ValueError(f"Refusing to overwrite an existing destination: {output.relative_to(target)}")
+                raise ValueError(
+                    f"Refusing to overwrite an existing destination: {output.relative_to(target)}"
+                )
             output.parent.mkdir(parents=True, exist_ok=True)
             if path.suffix == ".ipynb":
                 notebook = json.loads(path.read_text(encoding="utf-8"))
@@ -108,7 +129,9 @@ def import_sources(source_root: Path, target: Path, execute: bool = False) -> li
                     if cell["cell_type"] == "code":
                         cell["outputs"] = []
                         cell["execution_count"] = None
-                output.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                output.write_text(
+                    json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+                )
             else:
                 shutil.copy2(path, output)
     return entries

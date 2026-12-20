@@ -45,7 +45,10 @@ def analyze_bytes(image: bytes, question: str, client, model: str) -> str:
                 "role": "user",
                 "content": [
                     {"type": "text", "text": question},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{encoded}"},
+                    },
                 ],
             }
         ],
@@ -58,7 +61,9 @@ def main(argv=None) -> int:
     parser.add_argument("image", help="Image path, or 'screenshot' for current screen")
     parser.add_argument("question", nargs="?", default="Describe the visible content and text.")
     parser.add_argument("--env-file")
-    parser.add_argument("--execute", action="store_true", help="Allow image capture/read and provider submission")
+    parser.add_argument(
+        "--execute", action="store_true", help="Allow image capture/read and provider submission"
+    )
     args = parser.parse_args(argv)
     if not args.execute:
         print(
@@ -73,7 +78,11 @@ def main(argv=None) -> int:
         )
         return 0
     client, model = create_client(args.env_file)
-    image = take_screenshot() if args.image == "screenshot" else prepare_image(str(Path(args.image).expanduser()))
+    image = (
+        take_screenshot()
+        if args.image == "screenshot"
+        else prepare_image(str(Path(args.image).expanduser()))
+    )
     print(analyze_bytes(image, args.question, client, model))
     return 0
 

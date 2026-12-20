@@ -81,12 +81,18 @@ class QueueController:
             workers = list(self._workers)
         for worker in workers:
             if worker.poll() is None:
-                worker.send_signal(signal.SIGUSR1)
+                try:
+                    worker.send_signal(signal.SIGUSR1)
+                except ProcessLookupError:
+                    continue
         for worker in workers:
             try:
                 worker.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                worker.kill()
+                try:
+                    worker.kill()
+                except ProcessLookupError:
+                    continue
                 worker.wait(timeout=5)
 
     def settings(self) -> QueueSettings:
@@ -243,7 +249,10 @@ class QueueController:
             active = [worker for worker in workers if worker.pid not in self._draining]
             for worker in active[desired:]:
                 if worker.poll() is None:
-                    worker.send_signal(signal.SIGUSR1)
+                    try:
+                        worker.send_signal(signal.SIGUSR1)
+                    except ProcessLookupError:
+                        continue
                     self._draining.add(worker.pid)
             # Draining processes still consume memory; wait for their exit before
             # replacing them, including a rapid pause/resume toggle.

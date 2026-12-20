@@ -319,6 +319,7 @@ def test_cli_rejects_blip_size_for_other_models_before_dataset_or_model_loading(
         ],
         capture_output=True,
         timeout=10,
+        check=False,
     )
     assert result.returncode == 2
     assert b"applies only to the explicit BLIP profile" in result.stderr
